@@ -1,0 +1,1720 @@
+<?php
+/**
+ * Plugin Name: Sage Page Builder
+ * Description: Visual page builder with responsive editing and 14 essential widgets and a collapsible sidebar.
+ * Version: 0.4.40
+ * Author: sageenglish
+ * Requires at least: 6.0
+ * Requires PHP: 8.2
+ * License: GPLv2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: sageenglish-website-builder
+ */
+if (!defined('ABSPATH')) exit;
+require_once __DIR__ . '/includes/sidebar-drawer.php';
+// Beta RC3: do not activate alongside another Sage Page Builder edition.
+register_activation_hook(__FILE__, function () {
+    require_once ABSPATH . 'wp-admin/includes/plugin.php';
+    // Detect the full edition even when its plugin directory was renamed.
+    // Prevent colliding hooks, shortcodes and layout storage between editions.
+    $main_is_active = is_plugin_active('sage-page-builder/sage-page-builder.php');
+    foreach ((array) get_option('active_plugins', []) as $plugin_file) {
+        if ($plugin_file === plugin_basename(__FILE__)) continue;
+        if (basename((string) $plugin_file) !== 'sage-page-builder.php') continue;
+        if (strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0) continue;
+        $main_is_active = true;
+        break;
+    }
+    if ($main_is_active || class_exists('Sage_Page_Builder', false)) {
+        deactivate_plugins(plugin_basename(__FILE__));
+        wp_die('Outra edição do Sage Page Builder está ativa. O Sage Free não pode ser ativado junto com a edição completa. Use um WordPress de testes independente.');
+    }
+});
+
+
+class Sage_Page_Builder_Free_Alpha {
+    // Versão única para cabeçalho do plugin e interface do editor.
+    const VERSION = '0.4.40';
+    private $rendering_pages = [];
+    const META = '_sage_builder_layout';
+    const BACKUP_META = '_sage_builder_history_165';
+    const PAGE_INDEX_OPTION = 'sage_builder_free_page_index_v1';
+    // Server-side Free allowlist. Never trust the widget palette or import UI.
+    // Legacy Pro blocks may still be rendered from pre-existing data, but cannot
+    // be introduced through Free saves, backups or imports.
+    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer'];
+
+    public function __construct() {
+        add_action('admin_menu', [$this, 'menu']);
+        // Keep the page index current without scanning postmeta on every listing.
+        add_action('added_post_meta', [$this, 'sync_page_index'], 10, 4);
+        add_action('updated_post_meta', [$this, 'sync_page_index'], 10, 4);
+        add_action('deleted_post_meta', [$this, 'sync_page_index'], 10, 4);
+        add_action('wp_ajax_sage_builder_open_page', [$this, 'open_page_from_editor']);
+        add_action('admin_post_sage_builder_create', [$this, 'create_page']);
+        add_action('admin_post_sage_builder_save', [$this, 'save_builder_page']);
+        add_action('admin_post_sage_builder_export', [$this, 'export_layout']);
+        add_action('admin_post_sage_builder_import_preview', [$this, 'import_preview']);
+        add_action('admin_post_sage_builder_import_confirm', [$this, 'import_confirm']);
+        add_action('admin_post_sage_builder_restore', [$this, 'restore_backup']);
+        // Editor visual exclusivo do menu Sage: não injetar metabox no WordPress/Gutenberg.
+        // Salvamento do Sage ocorre exclusivamente pelo formulário dedicado (admin_post).
+        add_action('admin_enqueue_scripts', [$this, 'enqueue']);
+        add_filter('the_content', [$this, 'render'], 20);
+        add_action('init', [$this, 'register_gutenberg_block']);
+        add_action('init', [$this, 'register_page_shortcode']);
+        add_action('wp_ajax_sage_builder_templates', [$this, 'templates_ajax']);
+    }
+    // Entrada direta pelo editor de páginas do WordPress (Gutenberg).
+    // Nunca converte automaticamente páginas com conteúdo ou criadas no Elementor.
+    public function open_page_from_editor() {
+        if (!check_ajax_referer('sage_builder_open_page', 'nonce', false)) {
+            wp_send_json_error(['message'=>'Sessão expirada. Atualize a página.'], 403);
+        }
+        $id = $this->posted_page_id('post_id');
+        $post = $id ? get_post($id) : null;
+        if (!$post || $post->post_type !== 'page' || !current_user_can('edit_post', $id)) {
+            wp_send_json_error(['message'=>'Página inválida ou sem permissão.'], 403);
+        }
+        if (!metadata_exists('post', $id, self::META)) {
+            if (metadata_exists('post', $id, '_elementor_data') || get_post_meta($id, '_elementor_edit_mode', true)) {
+                wp_send_json_error(['message'=>'Esta página já utiliza o Elementor. Crie uma página vazia para o Sage Builder.'], 409);
+            }
+            if (trim((string)$post->post_content) !== '') {
+                wp_send_json_error(['message'=>'Esta página já tem conteúdo. Para protegê-lo, abra o Sage Builder em uma página vazia.'], 409);
+            }
+            // Do not report successful initialization if WordPress could not
+            // persist the initial layout. Never touch the user's existing content.
+            if (update_post_meta($id, self::META, '[]') === false) {
+                wp_send_json_error(['message'=>'Não foi possível iniciar o layout Sage. Nenhuma alteração realizada.'], 500);
+            }
+            $this->ensure_content_block($id);
+        }
+        wp_send_json_success(['url'=>admin_url('admin.php?page=sage-page-builder&edit='.$id)]);
+    }
+    // Read submitted layout JSON without altering its characters.  A JSON body
+    // must not be run through sanitize_text_field(): doing so can corrupt HTML,
+    // Unicode, and embedded attributes.  The caller must validate the decoded
+    // structure with valid_layout() before using or storing it.
+    private function posted_layout_json($field = 'sage_builder_layout') {
+        // Only the two known form fields can be read as layout JSON.
+        // Never allow a future caller to request an arbitrary POST field.
+        if (!in_array($field, ['sage_builder_layout', 'layout'], true)) return null;
+        // filter_input reads the original, unslashed HTTP POST value. Keep JSON
+        // bytes unchanged: the schema validator rejects invalid layouts later.
+        $raw = filter_input(INPUT_POST, $field, FILTER_UNSAFE_RAW);
+        if (!is_string($raw)) return null;
+        if (!is_string($raw) || strlen($raw) > 1048576) return null;
+        return $raw;
+    }
+    public function templates_ajax() {
+        if (!current_user_can('edit_pages')) wp_send_json_error('Sem permissão.', 403);
+        check_ajax_referer('sage_builder_templates', 'nonce');
+        $key='_sage_builder_saved_templates';
+        $saved=get_user_meta(get_current_user_id(), $key, true);
+        if (!is_array($saved)) $saved=[];
+        // Reject non-scalar AJAX fields before passing them to WordPress sanitizers.
+        foreach (['task','name','layout','id'] as $field) {
+            if (isset($_POST[$field]) && !is_string($_POST[$field])) {
+                wp_send_json_error('Campo inválido na solicitação da Biblioteca Sage.', 400);
+            }
+        }
+        $template_json = $this->posted_layout_json('layout');
+        if (isset($_POST['layout']) && $template_json === null) {
+            wp_send_json_error('Modelo inválido ou acima de 1 MB.', 413);
+        }
+        $action=isset($_POST['task']) ? sanitize_key(wp_unslash($_POST['task'])) : 'list';
+        if ($action==='save') {
+            $name=isset($_POST['name']) ? sanitize_text_field(wp_unslash($_POST['name'])) : '';
+            $name=substr(trim($name),0,80);
+            if ($name==='') wp_send_json_error('Informe um nome.',400);
+            if (count($saved)>=25) wp_send_json_error('Limite de 25 modelos.',400);
+            $raw = $template_json !== null ? $template_json : '[]';
+            // Biblioteca Sage: aplicar as mesmas regras de integridade do salvamento.
+            // Rejeitar o modelo inteiro, sem eliminar blocos silenciosamente.
+            if (!$this->valid_layout($raw)) {
+                wp_send_json_error('Modelo não salvo: layout inválido, com blocos incompatíveis ou tamanho excessivo.', 400);
+            }
+            $decoded=json_decode($raw,true);
+            $clean=[];
+            foreach ($decoded as $item) {
+                $c=$this->clean_item($item);
+                if (!is_array($c)) wp_send_json_error('Modelo não salvo: falha na validação de um bloco.', 400);
+                $clean[]=$c;
+            }
+            $id=wp_generate_uuid4();
+            $saved[$id]=['name'=>$name,'items'=>$clean];
+            // Free Alpha 0.1.12: cap the aggregate template payload, not just
+            // individual templates, to avoid excessive user_meta database writes.
+            $serialized_templates = wp_json_encode($saved, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!is_string($serialized_templates) || strlen($serialized_templates) > 8388608) {
+                wp_send_json_error('Biblioteca Sage acima de 8 MB. Remova modelos antigos antes de salvar outro.', 413);
+            }
+            // Não anunciar sucesso até confirmar a persistência da Biblioteca Sage.
+            $user_id=get_current_user_id();
+            // WordPress unslashes metadata recursively. Preserve every model,
+            // including existing text containing backslashes and quoted data.
+            $written=update_user_meta($user_id,$key,wp_slash($saved));
+            if ($written === false) {
+                wp_send_json_error('Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado.', 500);
+            }
+            // Verifica a leitura real do dado recém-gravado; evita falso positivo.
+            wp_cache_delete($user_id, 'user_meta');
+            $confirmed=get_user_meta($user_id,$key,true);
+            if (!is_array($confirmed) || !isset($confirmed[$id]) || $confirmed[$id]['name'] !== $name || $confirmed[$id]['items'] !== $clean) {
+                wp_send_json_error('O modelo não pôde ser confirmado após a gravação. Verifique a Biblioteca Sage.', 500);
+            }
+        } elseif ($action==='delete') {
+            // Não reportar sucesso quando o modelo não existe ou a exclusão falha.
+            $id=isset($_POST['id']) ? sanitize_text_field(wp_unslash($_POST['id'])) : '';
+            if ($id === '' || !isset($saved[$id])) {
+                wp_send_json_error('Modelo não encontrado; nenhuma alteração realizada.', 404);
+            }
+            unset($saved[$id]);
+            $user_id=get_current_user_id();
+            // Deleting one model must not rewrite escaped text in the others.
+            $written=update_user_meta($user_id,$key,wp_slash($saved));
+            if ($written === false) {
+                wp_send_json_error('Não foi possível excluir o modelo. Verifique a Biblioteca Sage.', 500);
+            }
+            wp_cache_delete($user_id, 'user_meta');
+            $confirmed=get_user_meta($user_id,$key,true);
+            if (!is_array($confirmed) || isset($confirmed[$id])) {
+                wp_send_json_error('Não foi possível confirmar a exclusão do modelo.', 500);
+            }
+        } elseif ($action !== 'list') {
+            wp_send_json_error('Operação de biblioteca não reconhecida.', 400);
+        }
+        wp_send_json_success($saved);
+    }
+    public function register_gutenberg_block() {
+        wp_register_script('sage-builder-block', plugin_dir_url(__FILE__).'assets/block.js', ['wp-blocks','wp-element','wp-block-editor','wp-components','wp-server-side-render'], filemtime(plugin_dir_path(__FILE__).'assets/block.js'), true);
+        register_block_type('sage/builder', [
+            'api_version'=>2,
+            'editor_script'=>'sage-builder-block',
+            'uses_context'=>['postId'],
+            'render_callback'=>[$this, 'render_gutenberg_block'],
+            'supports'=>['html'=>false, 'multiple'=>false],
+        ]);
+    }
+    public function render_gutenberg_block($attributes = [], $block = null) {
+        $post_id = $block && !empty($block->context['postId']) ? absint($block->context['postId']) : get_the_ID();
+        if (!$post_id || get_post_type($post_id) !== 'page' || !metadata_exists('post', $post_id, self::META)) return '';
+        return $this->render_layout($post_id);
+    }
+    // Insere o bloco apenas quando o conteúdo da página Sage estiver vazio.
+    // Nunca substitui conteúdo existente do WordPress ou páginas do Elementor.
+    private function ensure_content_block($id) {
+        if (!metadata_exists('post', $id, self::META)) return;
+        $post=get_post($id);
+        if (!$post || $post->post_type !== 'page') return;
+        if (trim((string)$post->post_content) !== '') return;
+        wp_update_post(['ID'=>$id, 'post_content'=>'<!-- wp:sage/builder /-->']);
+    }
+    public function menu() {
+        add_menu_page('Sage Page Builder', 'Sage Page Builder', 'edit_pages', 'sage-page-builder', [$this, 'admin_page'], 'dashicons-layout', 26);
+        add_submenu_page('sage-page-builder', 'Diagnóstico Beta', 'Diagnóstico Beta', 'manage_options', 'sage-free-diagnostics', [$this, 'diagnostics_page']);
+    }
+    // Beta preparation: read-only diagnostics; does not modify any Sage content.
+    public function diagnostics_page() {
+        if (!current_user_can('manage_options')) wp_die('Sem permissão.');
+        global $wp_version;
+        $files = ['assets/editor.js', 'assets/editor.css', 'assets/front.css', 'assets/i18n.js', 'assets/block.js', 'assets/open-editor.js'];
+        $checks = [
+            'WordPress 6.0 ou superior' => version_compare((string) $wp_version, '6.0', '>='),
+            'PHP 8.2 ou superior' => version_compare(PHP_VERSION, '8.2', '>='),
+            'Extensão JSON disponível' => extension_loaded('json'),
+        ];
+        foreach ($files as $file) {
+            // Um arquivo existente mas vazio também impede a edição ou a renderização.
+            $path = plugin_dir_path(__FILE__) . $file;
+            $checks['Arquivo não vazio ' . $file] = is_file($path) && is_readable($path) && filesize($path) > 0;
+        }
+        $required_ok = count(array_filter($checks));
+        $required_total = count($checks);
+        $required_pending = $required_total - $required_ok;
+        echo '<div class="wrap"><h1>Diagnóstico Sage Free Beta</h1>';
+        echo '<p><strong>Requisitos obrigatórios:</strong> ' . esc_html((string) $required_ok) . '/' . esc_html((string) $required_total) . ' OK; ' . esc_html((string) $required_pending) . ' pendência(s). ';
+        echo ($required_pending === 0 ? 'Verificações automáticas concluídas.' : 'Revise os itens com atenção antes de homologar.');
+        echo '</p>';
+
+        echo '<p>Versão: <strong>' . esc_html(self::VERSION) . '</strong>. Verificação somente leitura: não altera páginas, blocos ou configurações.</p>';
+        echo '<table class="widefat striped" style="max-width:820px"><thead><tr><th>Verificação</th><th>Resultado</th></tr></thead><tbody>';
+        foreach ($checks as $label => $pass) {
+            echo '<tr><td>' . esc_html($label) . '</td><td>' . ($pass ? '<strong>OK</strong>' : '<strong>Atenção</strong>') . '</td></tr>';
+        }
+        echo '</tbody></table>';
+        // Recomendações informativas, separadas dos requisitos obrigatórios.
+        // Um ambiente local pode ter limites menores sem impedir a edição normal.
+        $recommended = [
+            'Limite de memória PHP recomendado: 128 MB ou mais' => (wp_convert_hr_to_bytes((string) ini_get('memory_limit')) >= 134217728 || trim((string) ini_get('memory_limit')) === '-1'),
+            'Limite de POST recomendado: 2 MB ou mais' => wp_convert_hr_to_bytes((string) ini_get('post_max_size')) >= 2097152,
+            'Limite de upload recomendado: 2 MB ou mais' => wp_convert_hr_to_bytes((string) ini_get('upload_max_filesize')) >= 2097152,
+        ];
+        echo '<h2>Recomendações para homologação</h2>';
+        echo '<p>As recomendações abaixo não bloqueiam o plugin. Resultados de atenção indicam apenas que o ambiente merece revisão.</p>';
+        echo '<table class="widefat striped" style="max-width:820px"><thead><tr><th>Recomendação</th><th>Resultado</th></tr></thead><tbody>';
+        foreach ($recommended as $label => $pass) {
+            echo '<tr><td>' . esc_html($label) . '</td><td>' . ($pass ? '<strong>OK</strong>' : '<strong>Revisar</strong>') . '</td></tr>';
+        }
+        echo '</tbody></table>';
+        // Relatório reproduzível sem endereços locais, dados pessoais ou informações de páginas.
+        $report = [
+            'Sage Page Builder - Relatório de diagnóstico',
+            'Plugin: ' . self::VERSION,
+            'WordPress: ' . (string) $wp_version,
+            'PHP: ' . PHP_VERSION,
+        ];
+        foreach ($checks as $label => $pass) {
+            $report[] = $label . ': ' . ($pass ? 'OK' : 'ATENÇÃO');
+        }
+        $report[] = 'Recomendações (não bloqueiam instalação):';
+        foreach ($recommended as $label => $pass) {
+            $report[] = $label . ': ' . ($pass ? 'OK' : 'REVISAR');
+        }
+        $report[] = 'Requisitos obrigatórios: ' . $required_ok . '/' . $required_total . ' OK; pendências: ' . $required_pending;
+        $report[] = 'Testes funcionais no WordPress Studio: pendentes de confirmação manual';
+        $report[] = 'Status de liberação pública: NÃO HOMOLOGADO AUTOMATICAMENTE';
+        echo '<h2>Status de liberação</h2>';
+        echo '<p><strong>Distribuição pública: não autorizada por este diagnóstico.</strong> ';
+        echo 'Os requisitos técnicos são apenas uma parte da avaliação. ';
+        echo 'A homologação funcional, a verificação de compatibilidade e a revisão Free/Pro devem ser realizadas manualmente antes do beta.</p>';
+        echo '<h2>Checklist de homologação (manual)</h2>';
+        echo '<p>Os itens abaixo não são verificados automaticamente e não significam aprovação do beta.</p>';
+        echo '<ol>';
+        foreach ([
+            'Instalar e ativar em ambiente isolado sem erros fatais',
+            'Abrir uma página existente sem modificar nem perder os blocos',
+            'Criar e salvar uma página de teste; recarregar e conferir os widgets',
+            'Conferir imagens e galeria nas visualizações de computador e celular',
+            'Verificar permissões e independência de Gutenberg e Elementor',
+            'Testar atualização, restauração de backup e ausência de regressões',
+        ] as $item) echo '<li>' . esc_html($item) . '</li>';
+        echo '</ol>';
+
+        echo '<h2>Relatório para homologação</h2>';
+        echo '<p>Selecione e copie o texto abaixo para registrar os resultados. Nenhuma informação é transmitida ou salva.</p>';
+        echo '<textarea class="large-text code" readonly rows="' . esc_attr((string) count($report)) . '" style="max-width:820px" aria-label="Relatório de diagnóstico para copiar">' . esc_textarea(implode("\n", $report)) . '</textarea>';
+        echo '<p>Este diagnóstico não substitui os testes funcionais no WordPress Studio.</p></div>';
+    }
+    // Never pass arrays or objects from POST through absint(): malformed requests
+    // must be rejected rather than risking a PHP TypeError on PHP 8+.
+    private function posted_page_id($field = 'sage_page_id') {
+        // Only the dedicated Sage forms and Gutenberg open-editor action may supply page IDs.
+        // Both entry points independently verify the request nonce and edit permissions.
+        if (!in_array($field, ['sage_page_id', 'post_id'], true)) return 0;
+        // Only accept a scalar ID from the original HTTP POST, not a coerced array.
+        $submitted = filter_input(INPUT_POST, $field, FILTER_UNSAFE_RAW);
+        if (!is_string($submitted)) return 0;
+        // Numeric ID validation is independent from the request's nonce check.
+        $value = sanitize_text_field($submitted);
+        // Reject identifiers outside the decimal integer range, even if absint() would coerce them.
+        if (!preg_match('/^[1-9][0-9]*$/D', $value)) return 0;
+        if (filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) === false) return 0;
+        return absint($value);
+    }
+    public function create_page() {
+        if (!current_user_can('edit_pages')) wp_die('Sem permissão.');
+        check_admin_referer('sage_builder_create');
+        // Page titles must be single strings; malformed fields never reach sanitizers.
+        $title_input = filter_input(INPUT_POST, 'sage_page_title', FILTER_UNSAFE_RAW);
+        if (!is_string($title_input)) $title_input = '';
+        if (!is_string($title_input)) wp_die('Título inválido.', 'Sage Free', ['response'=>400]);
+        $title = sanitize_text_field($title_input);
+        if ($title === '') wp_die('Informe o título da página.');
+        $id = wp_insert_post(['post_type'=>'page', 'post_status'=>'draft', 'post_title'=>$title], true);
+        if (is_wp_error($id)) wp_die(esc_html($id->get_error_message()));
+        update_post_meta($id, self::META, '[]');
+        $this->ensure_content_block($id);
+        wp_safe_redirect(admin_url('admin.php?page=sage-page-builder&edit='.(int)$id.'&created=1'));
+        exit;
+    }
+    public function save_builder_page() {
+        $id = $this->posted_page_id();
+        if (!$id || get_post_type($id) !== 'page' || !current_user_can('edit_post', $id)) wp_die('Página inválida ou sem permissão.');
+        check_admin_referer('sage_builder_save_'.$id);
+        // Apenas páginas que já foram criadas neste editor: nunca sobrescreve páginas antigas do Elementor.
+        if (!metadata_exists('post', $id, self::META)) wp_die('Esta página não foi criada no Sage Builder.');
+        // Reject malformed/oversized form fields before unslashing or decoding JSON.
+        // WordPress forms must submit one scalar UTF-8 JSON string, never an array.
+        // Do not sanitize JSON as plain text: strict schema validation below
+        // preserves content safely while rejecting invalid Free blocks.
+        $incoming = $this->posted_layout_json();
+        if ($incoming === null) {
+            wp_die('Layout ausente, inválido ou maior que 1 MB. Nada foi sobrescrito.', 'Sage Free', ['response'=>400]);
+        }
+        if (!is_string($incoming) || strlen($incoming)>1048576) {
+            wp_die('Layout inválido ou maior que 1 MB. Nada foi sobrescrito.', 'Sage Free', ['response'=>400]);
+        }
+        $decoded=json_decode($incoming,true);
+        if (!is_array($decoded) || (count($decoded)>0 && array_keys($decoded)!==range(0,count($decoded)-1))) wp_die('JSON inválido. Nada foi sobrescrito.');
+        if (!$this->valid_layout($incoming, true) || !$this->store_layout($id, $incoming)) {
+            wp_die('Layout não salvo: dados inválidos ou falha de gravação. O conteúdo anterior foi preservado.', 'Sage Free', ['response'=>400]);
+        }
+        $stored = get_post_meta($id, self::META, true);
+        $layout_verified = is_string($stored) && $this->valid_layout($stored, true);
+        if (!$layout_verified) wp_die('Não foi possível confirmar o layout gravado.', 'Sage Free', ['response'=>500]);
+        Sage_Free_Sidebar_Drawer::sync_global($id, $stored);
+        $this->ensure_content_block($id);
+        // 1.7.163: a fingerprint of the server-read layout for post-redirect verification.
+        // This adds readback feedback without modifying how the layout is stored.
+        $readback_fingerprint = $layout_verified ? hash('sha256', $stored) : '';
+        // Keep a user-specific, server-side confirmation across later visits to the editor.
+        if ($readback_fingerprint !== '') {
+            update_user_meta(get_current_user_id(), '_sage_builder_last_verified_save_'.$id, [
+                'hash' => $readback_fingerprint,
+                'time' => time(),
+            ]);
+        }
+        $return_url = admin_url('admin.php?page=sage-page-builder&edit='.$id.'&saved='.($layout_verified ? '1' : '0'));
+        if ($readback_fingerprint !== '') $return_url = add_query_arg('sage_readback', $readback_fingerprint, $return_url);
+        wp_safe_redirect($return_url);
+        exit;
+    }
+    // URL page IDs are display/navigation inputs, not request authorization.
+    // Reject malformed values instead of silently coercing them to another ID.
+    private function query_page_id($field) {
+        if (!in_array($field, ['edit', 'post'], true)) return 0;
+        // Navigation is GET-only and read-only; there is no state change and
+        // therefore no CSRF nonce requirement. Read it via the request filter
+        // API and apply strict numeric validation before using the page ID.
+        $input = filter_input(INPUT_GET, $field, FILTER_UNSAFE_RAW);
+        if (!is_string($input)) return 0;
+        $value = sanitize_text_field(wp_unslash($input));
+        if (!preg_match('/^[1-9][0-9]*$/D', $value)) return 0;
+        if (filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) return 0;
+        return absint($value);
+    }
+    public function admin_page() {
+        if (!current_user_can('edit_pages')) wp_die('Sem permissão.');
+        $id = $this->query_page_id('edit');
+        echo '<div class="wrap sage-builder-admin-wrap"><h1>Sage Page Builder</h1><div class="sage-language-switch" aria-label="Idioma da interface / Interface language"><label for="sage-interface-language">Idioma / Language</label><select id="sage-interface-language"><option value="pt_BR">Português (Brasil)</option><option value="en_US">English</option></select><span class="description">Apenas a interface / Interface only</span></div>';
+        // Diagnóstico de pré-instalação do Free: apenas leitura; nunca altera opções nem conteúdo.
+        if (!$id) {
+            global $wp_version;
+            $php_ok = version_compare(PHP_VERSION, '8.2', '>=');
+            $wp_ok = version_compare((string)$wp_version, '6.0', '>=');
+            $json_ok = function_exists('json_encode') && function_exists('json_decode');
+            $https_ok = is_ssl() || stripos((string)home_url('/'), 'https://') === 0;
+            $checks = [
+                ['WordPress 6.0 ou superior', (string)$wp_version, $wp_ok],
+                ['PHP 8.2 ou superior', PHP_VERSION, $php_ok],
+                ['Suporte a JSON', $json_ok ? 'Disponível' : 'Indisponível', $json_ok],
+                ['HTTPS no site', $https_ok ? 'Ativo' : 'Não identificado', $https_ok],
+            ];
+            echo '<div class="sage-free-preflight" style="max-width:750px;background:#fff;border:1px solid #c3c4c7;padding:12px 18px;margin:18px 0;">';
+            echo '<h2 style="margin:4px 0 8px;">Diagnóstico de compatibilidade — beta Free</h2>';
+            echo '<p>Verificação informativa deste WordPress. Nenhuma configuração, página ou modelo foi alterado.</p>';
+            echo '<table class="widefat striped"><thead><tr><th>Requisito</th><th>Resultado</th><th>Situação</th></tr></thead><tbody>';
+            foreach ($checks as $check) {
+                $label = $check[2] ? '✓ OK' : 'Atenção';
+                echo '<tr><td>'.esc_html($check[0]).'</td><td>'.esc_html($check[1]).'</td><td>'.esc_html($label).'</td></tr>';
+            }
+            echo '</tbody></table><p class="description">Esta checagem não substitui instalação limpa, testes de segurança, plugins, temas ou desempenho. HTTPS depende da configuração do ambiente.</p></div>';
+        }
+        if ($id) {
+            $page = get_post($id);
+            if (!$page || $page->post_type !== 'page' || !current_user_can('edit_post', $id) || !metadata_exists('post', $id, self::META)) {
+                echo '<p>Esta página não pertence ao Sage Builder.</p></div>'; return;
+            }
+            if (filter_input(INPUT_GET, 'created', FILTER_UNSAFE_RAW) !== null) echo '<div class="notice notice-success"><p>Rascunho criado!</p></div>';
+            // Read-only diagnostic on EVERY editor visit; no dependence on redirect query args.
+            $current_stored_layout = get_post_meta($id, self::META, true);
+            $current_decoded = is_string($current_stored_layout) ? json_decode($current_stored_layout, true) : null;
+            $current_valid = is_array($current_decoded) && (count($current_decoded) === 0 || array_keys($current_decoded) === range(0, count($current_decoded)-1));
+            if ($current_valid) {
+                $last_verified = get_user_meta(get_current_user_id(), '_sage_builder_last_verified_save_'.$id, true);
+                $same_as_last_save = is_array($last_verified) && isset($last_verified['hash']) && is_string($last_verified['hash']) && hash_equals($last_verified['hash'], hash('sha256', $current_stored_layout));
+                if ($same_as_last_save) {
+                    echo '<div class="notice notice-success"><p>✓ Salvamento confirmado: o layout armazenado no WordPress corresponde ao último salvamento verificado, com '.(int)count($current_decoded).' bloco(s). Esta confirmação permanece visível ao reabrir o editor. Não verifica plugins externos nem a página publicada.</p></div>';
+                } else {
+                    echo '<div class="notice notice-info"><p>✓ Layout armazenado no WordPress: '.(int)count($current_decoded).' bloco(s). A confirmação persistente de um novo salvamento estará disponível após um salvamento verificado. Nenhuma gravação foi feita por esta consulta.</p></div>';
+                }
+            } else {
+                echo '<div class="notice notice-warning"><p>Não foi possível validar o layout armazenado no WordPress. Não salve novamente antes de revisar os dados.</p></div>';
+            }
+            // Failed write is still explicitly reported by the redirect status.
+            if (filter_input(INPUT_GET, 'saved', FILTER_UNSAFE_RAW) === '0') echo '<div class="notice notice-error"><p>O layout não pôde ser confirmado. Revise os dados antes de outra gravação.</p></div>';
+            echo '<p><a href="'.esc_url(admin_url('admin.php?page=sage-page-builder')).'">&larr; Voltar à lista</a></p>';
+            echo '<h2>'.esc_html(get_the_title($id)).' <small>(rascunho ou página de testes)</small></h2>';
+            echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
+            echo '<input type="hidden" name="action" value="sage_builder_save"><input type="hidden" name="sage_page_id" value="'.(int)$id.'">';
+            wp_nonce_field('sage_builder_save_'.$id);
+            $layout = get_post_meta($id, self::META, true);
+            echo '<div id="sage-builder-root" data-layout="'.esc_attr(is_string($layout) ? $layout : '[]').'"></div>';
+            echo '<input type="hidden" id="sage_builder_layout" name="sage_builder_layout" value="'.esc_attr($layout).'">';
+            // 1.7.169: read-only page identification near the save controls.
+            // This prevents mistaking one test page for another without writing to the database.
+            // 1.7.170: read-only publication status near the page ID to avoid confusing drafts and live pages.
+            $sage_statuses = ['draft' => 'Rascunho', 'publish' => 'Publicada', 'private' => 'Privada', 'pending' => 'Pendente de revisão', 'future' => 'Agendada'];
+            $sage_status_key = get_post_status($id);
+            $sage_status_label = isset($sage_statuses[$sage_status_key]) ? $sage_statuses[$sage_status_key] : ucfirst((string)$sage_status_key);
+            echo '<p class="sage-save-page-id" style="margin:10px 0 4px;color:#50575e;font-size:13px;">Página em edição: <strong>'.(int)$id.'</strong> — '.esc_html(get_the_title($id)).' <span style="margin-left:8px;padding:2px 7px;border:1px solid #c3c4c7;border-radius:10px;white-space:nowrap;">Status: '.esc_html($sage_status_label).'</span></p>';
+            // 1.7.171: read-only WordPress post modification time; not a save-verification claim.
+            $sage_modified_ts = get_post_modified_time('U', true, $id);
+            if ($sage_modified_ts) {
+                echo '<p class="sage-page-last-modified" style="margin:3px 0 9px;color:#50575e;font-size:12px;">Última modificação registrada: <strong>'.esc_html(wp_date('d/m/Y H:i', (int)$sage_modified_ts)).'</strong> (fuso horário do site).</p>';
+            }
+            // 1.7.175: use the original local WordPress post_date for drafts, whose post_date_gmt may be empty.
+            // Read-only: do not update the post or infer a creation date from the modification date.
+            $sage_created_local = isset($page->post_date) ? (string)$page->post_date : '';
+            if ($sage_created_local !== '' && $sage_created_local !== '0000-00-00 00:00:00') {
+                echo '<p class="sage-page-created" style="margin:3px 0 9px;color:#50575e;font-size:12px;">Página criada em: <strong>'.esc_html(mysql2date('d/m/Y H:i', $sage_created_local, false)).'</strong> (fuso horário do site).</p>';
+            } else {
+                echo '<p class="sage-page-created" style="margin:3px 0 9px;color:#50575e;font-size:12px;">Página criada em: <strong>Data de criação indisponível</strong>.</p>';
+            }
+            // 1.7.175: read-only copy of page metadata for diagnostics and support.
+            $sage_info_lines = [
+                'Página: '.(int)$id.' — '.get_the_title($id),
+                'Status: '.$sage_status_label,
+                'Última modificação: '.($sage_modified_ts ? wp_date('d/m/Y H:i', (int)$sage_modified_ts) : 'Indisponível'),
+                'Criação: '.(($sage_created_local !== '' && $sage_created_local !== '0000-00-00 00:00:00') ? mysql2date('d/m/Y H:i', $sage_created_local, false) : 'Indisponível'),
+                'Fuso horário: configuração do site'
+            ];
+            echo '<div class="sage-page-info-copy" style="margin:5px 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">';
+            echo '<button type="button" class="button" id="sage-copy-page-info" data-copy="'.esc_attr(implode("\n", $sage_info_lines)).'">Copiar informações da página</button>';
+            echo '<span id="sage-copy-page-info-status" role="status" aria-live="polite" style="font-size:12px;"></span></div>';
+            // 1.7.175: accessible read-only preview for verifying exactly what will be copied.
+            echo '<details class="sage-page-info-preview" style="margin:0 0 16px;max-width:760px;">';
+            echo '<summary style="cursor:pointer;color:#2271b1;">Conferir informações antes de copiar</summary>';
+            echo '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f7;border:1px solid #c3c4c7;padding:10px 12px;border-radius:4px;">'.esc_html(implode("\n", $sage_info_lines)).'</pre>';
+            echo '</details>';
+            // Page-info copy behavior is loaded through wp_enqueue_script().
+            // 1.7.178: read-only summary of the block types actually stored in WordPress.
+            // This is deliberately based on saved post meta, not on unsaved editor changes.
+            if ($current_valid) {
+                // The Free dashboard lists Free types; legacy/Pro types remain in saved data.
+                $sage_type_names = [
+                    'heading'=>'Título', 'text'=>'Texto', 'button'=>'Botão', 'image'=>'Imagem',
+                    'video'=>'Vídeo', 'audio'=>'Áudio', 'columns'=>'Contêiner / Colunas',
+                    'grid'=>'Grade profissional', 'gallery'=>'Galeria', 'spacer'=>'Espaço',
+                    'divider'=>'Divisor', 'iconbox'=>'Caixa de ícone',
+                    'iconlist'=>'Lista de ícones', 'socialicons'=>'Ícones sociais',
+                ];
+                $sage_saved_labels = [];
+                foreach ($current_decoded as $sage_block) {
+                    $sage_type = is_array($sage_block) && isset($sage_block['type']) && is_string($sage_block['type']) ? $sage_block['type'] : '';
+                    $sage_saved_labels[] = isset($sage_type_names[$sage_type]) ? $sage_type_names[$sage_type] : ($sage_type !== '' ? 'Bloco legado ('. $sage_type .')' : 'Bloco sem tipo');
+                }
+                echo '<details class="sage-saved-block-summary" style="margin:8px 0 14px;max-width:760px;">';
+                echo '<summary style="cursor:pointer;color:#2271b1;">Conferir blocos armazenados no WordPress ('.(int)count($sage_saved_labels).')</summary>';
+                if ($sage_saved_labels) {
+                    echo '<ol style="margin:7px 0 8px 23px;">';
+                    foreach ($sage_saved_labels as $sage_saved_label) echo '<li>'.esc_html($sage_saved_label).'</li>';
+                    echo '</ol>';
+                } else {
+                    echo '<p>Não há blocos armazenados nesta página.</p>';
+                }
+                echo '<p style="font-size:12px;color:#50575e;margin:0 0 8px;">Consulta somente leitura. Não inclui alterações ainda não salvas.</p>';
+                echo '</details>';
+            }
+            // 1.7.166: show a plain, high-visibility read-only status directly below Save.
+            // Do not rely on the WordPress .notice classes, which some admin styles hide.
+            submit_button('Salvar no Sage Builder');
+            if ($current_valid) {
+                if ($same_as_last_save) {
+                    echo '<p class="sage-save-state" role="status" style="display:block!important;visibility:visible!important;opacity:1!important;position:static!important;max-width:760px;margin:14px 0 18px!important;padding:12px 14px!important;background:#e8f7ed!important;color:#165c32!important;border:2px solid #25834b!important;border-radius:5px;font-weight:600;line-height:1.5;">✓ Salvamento confirmado: '.(int)count($current_decoded).' bloco(s) recuperado(s) do WordPress e correspondentes ao último salvamento verificado.</p>';
+                } else {
+                    echo '<p class="sage-save-state" role="status" style="display:block!important;visibility:visible!important;opacity:1!important;position:static!important;max-width:760px;margin:14px 0 18px!important;padding:12px 14px!important;background:#edf5ff!important;color:#164d7e!important;border:2px solid #2271b1!important;border-radius:5px;line-height:1.5;"><strong>Layout armazenado no WordPress:</strong> '.(int)count($current_decoded).' bloco(s). Ainda não há um salvamento com confirmação persistente nesta página. Não salve apenas para gerar a mensagem se não houver alterações.</p>';
+                }
+            } else {
+                echo '<p class="sage-save-state" role="alert" style="display:block!important;margin:14px 0;padding:12px;border:2px solid #b32d2e;background:#fff1f1;color:#891919;">Layout armazenado inválido. Não salve antes de revisar os dados.</p>';
+            }
+            echo '</form><p><a href="'.esc_url(get_preview_post_link($id)).'" target="_blank" rel="noopener"><strong>Pré-visualizar página no site</strong></a> &nbsp; | &nbsp; <a href="'.esc_url(get_edit_post_link($id)).'">Abrir no WordPress para publicar</a></p>';
+            $this->backup_panel($id); 
+        } else {
+            echo '<p>Crie uma nova página de teste. Suas páginas existentes, feitas no Elementor, não serão alteradas.</p>';
+            echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
+            echo '<input type="hidden" name="action" value="sage_builder_create">';
+            wp_nonce_field('sage_builder_create');
+            echo '<label for="sage_page_title"><strong>Título da nova página</strong></label> ';
+            echo '<input name="sage_page_title" id="sage_page_title" required placeholder="Minha página de teste" style="width:300px">';
+            submit_button('Criar página de teste', 'primary', 'submit', false);
+            echo '</form>';
+            $sage_ids = $this->sage_page_ids();
+            $pages = $sage_ids ? get_posts(['post_type'=>'page', 'post_status'=>['draft','publish','private','pending'], 'post__in'=>$sage_ids, 'posts_per_page'=>100, 'orderby'=>'modified', 'order'=>'DESC', 'no_found_rows'=>true, 'update_post_meta_cache'=>false, 'update_post_term_cache'=>false]) : [];
+            if ($pages) {echo '<h2>Páginas do Sage Builder</h2><ul>'; foreach ($pages as $page) {if (current_user_can('edit_post', $page->ID)) echo '<li><a href="'.esc_url(admin_url('admin.php?page=sage-page-builder&edit='.$page->ID)).'">'.esc_html($page->post_title).'</a> — '.esc_html($page->post_status).'</li>';} echo '</ul>';}
+        }
+        echo '</div>';
+    }
+    // One-time migration for existing Sage pages. Later edits keep the index current.
+    // The scan uses the posts table only, with postmeta cached in batches.
+    private function sage_page_ids() {
+        $stored = get_option(self::PAGE_INDEX_OPTION, null);
+        if (is_array($stored)) {
+            return array_values(array_unique(array_filter(array_map('absint', $stored))));
+        }
+        $ids = [];
+        $offset = 0;
+        $size = 200;
+        do {
+            $batch = get_posts([
+                'post_type' => 'page', 'post_status' => 'any', 'posts_per_page' => $size,
+                'offset' => $offset, 'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC',
+                'no_found_rows' => true, 'suppress_filters' => false,
+                'update_post_meta_cache' => false, 'update_post_term_cache' => false,
+            ]);
+            if (!$batch) break;
+            update_meta_cache('post', $batch);
+            foreach ($batch as $page_id) {
+                if (metadata_exists('post', $page_id, self::META)) $ids[] = (int) $page_id;
+            }
+            $offset += count($batch);
+        } while (count($batch) === $size);
+        add_option(self::PAGE_INDEX_OPTION, $ids, '', false);
+        return $ids;
+    }
+    public function sync_page_index($meta_id, $post_id, $meta_key, $meta_value) {
+        if ($meta_key !== self::META || get_post_type($post_id) !== 'page') return;
+        $stored = get_option(self::PAGE_INDEX_OPTION, null);
+        // An unbuilt index will be populated on first listing, including this page.
+        if (!is_array($stored)) return;
+        $ids = array_values(array_unique(array_filter(array_map('absint', $stored))));
+        $post_id = (int) $post_id;
+        $ids = array_values(array_diff($ids, [$post_id]));
+        if (metadata_exists('post', $post_id, self::META)) $ids[] = $post_id;
+        update_option(self::PAGE_INDEX_OPTION, array_values(array_unique($ids)), false);
+    }
+    public function box() {
+        add_meta_box('sage_builder', 'Sage Page Builder', [$this, 'editor'], 'page', 'normal', 'high');
+    }
+    public function editor($post) {
+        wp_nonce_field('sage_builder_save', 'sage_builder_nonce');
+        $layout = get_post_meta($post->ID, self::META, true);
+        echo '<p>Adicione componentes, arraste para reordenar e edite o conteúdo. Salve ou atualize a página para publicar.</p>';
+        echo '<div id="sage-builder-root" data-layout="'.esc_attr(is_string($layout) ? $layout : '').'"></div>';
+        echo '<input type="hidden" id="sage_builder_layout" name="sage_builder_layout" value="'.esc_attr(is_string($layout) ? $layout : '').'">';
+    }
+    public function enqueue($hook) {
+        if ($hook === 'toplevel_page_sage-page-builder') {
+            wp_enqueue_style('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.css', [], filemtime(plugin_dir_path(__FILE__).'assets/editor.css'));
+            wp_enqueue_script('sage-builder-i18n', plugin_dir_url(__FILE__).'assets/i18n.js', [], filemtime(plugin_dir_path(__FILE__).'assets/i18n.js'), true);
+            wp_enqueue_script('sage-builder-page-info-copy', plugin_dir_url(__FILE__).'assets/page-info-copy.js', [], self::VERSION, true);
+            wp_enqueue_media();
+            wp_enqueue_script('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.js', ['media-views'], self::VERSION.'-'.filemtime(plugin_dir_path(__FILE__).'assets/editor.js'), true);
+            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION]);
+            // Correção defensiva para catálogos antigos retidos em cache de navegador/CDN.
+            return;
+        }
+        // Botão junto às ações do editor de blocos; novas páginas são salvas como rascunho antes de abrir.
+        if (in_array($hook, ['post.php', 'post-new.php'], true)) {
+            $sage_screen = get_current_screen();
+            // Integracao somente com o editor de blocos; nao interferir no editor classico/Elementor.
+            $is_block_editor = $sage_screen && method_exists($sage_screen, 'is_block_editor') && $sage_screen->is_block_editor();
+            $editing_id = $this->query_page_id('post');
+            $existing_elementor = $editing_id && get_post_meta($editing_id, '_elementor_edit_mode', true) === 'builder'
+                && !metadata_exists('post', $editing_id, self::META);
+            if ($sage_screen && $sage_screen->post_type === 'page' && $is_block_editor
+                && current_user_can('edit_pages') && !$existing_elementor) {
+                $button_js = plugin_dir_path(__FILE__).'assets/open-editor.js';
+                wp_enqueue_script('sage-builder-open-editor', plugin_dir_url(__FILE__).'assets/open-editor.js', ['wp-data','wp-dom-ready'], filemtime($button_js), true);
+                wp_localize_script('sage-builder-open-editor', 'SageOpenEditor', [
+                    'ajaxUrl'=>admin_url('admin-ajax.php'),
+                    'nonce'=>wp_create_nonce('sage_builder_open_page'),
+                    'label'=>'Editar com Sage Page Builder',
+                ]);
+            }
+        }
+        // Não carregar CSS/JS do construtor dentro do editor nativo de páginas.
+        return;
+    }
+    public function save($post_id) {
+        // Native editor saves may fire for revisions/autosaves or other post types.
+        // Never write Sage layout metadata outside an actual editable page.
+        if (!is_numeric($post_id) || (int) $post_id < 1) return;
+        $post_id = (int) $post_id;
+        if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) return;
+        if (get_post_type($post_id) !== 'page') return;
+        if (!isset($_POST['sage_builder_nonce']) || !is_string($_POST['sage_builder_nonce'])
+            || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['sage_builder_nonce'])), 'sage_builder_save')) return;
+        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) return;
+        if (!current_user_can('edit_page', $post_id)) return;
+        $incoming = $this->posted_layout_json();
+        if ($incoming === null) return;
+        $existing=get_post_meta($post_id,self::META,true);
+        if (!is_string($existing) || !is_array(json_decode($existing,true))) return;
+        if (!is_string($incoming) || !$this->valid_layout($incoming, true)) return;
+        $this->store_layout($post_id, $incoming);
+        $this->ensure_content_block($post_id);
+    }
+    private function clean_item($item, $depth = 0) {
+        if (!is_array($item) || !isset($item['type'])) return null;
+        $type = $item['type'];
+        if (!in_array($type, self::FREE_WIDGETS, true)) return null;
+        if (in_array($type,['columns','grid'],true) && $depth > 0) return null;
+        if ($type === 'sidebar_drawer') return Sage_Free_Sidebar_Drawer::clean($item, $depth);
+        $value = isset($item['value']) && is_string($item['value']) ? substr($item['value'], 0, 10000) : '';
+        if ($type === 'text') $value = wp_kses_post($value);
+        elseif (in_array($type,['image','video','audio'],true)) $value = esc_url_raw($value);
+        else $value = sanitize_text_field($value);
+        $entry = ['type'=>$type,'value'=>$value];
+        if ($type === 'button') $entry['newTab'] = !empty($item['newTab']);
+        if ($type === 'button') $entry['url'] = isset($item['url']) ? esc_url_raw($item['url']) : '';
+        if (in_array($type,['video','audio'],true)) $entry['mediaTitle'] = isset($item['mediaTitle']) ? sanitize_text_field($item['mediaTitle']) : '';
+        // Pro-only navmenu and alertbox sanitizers removed: neither type is accepted by the Free allowlist.
+        if ($type === 'socialicons') {
+            $entry['socialHeading']=sanitize_text_field(substr((string)($item['socialHeading']??''),0,120));
+            $entry['socialColor']=sanitize_hex_color((string)($item['socialColor']??'#2563eb')) ?: '#2563eb';
+            foreach (['instagram','facebook','youtube','linkedin','whatsapp'] as $network) {
+                $entry['social_'.$network]=esc_url_raw(substr((string)($item['social_'.$network]??''),0,1000));
+            }
+        }
+        if ($type === 'iconlist') {
+            $entry['iconListItems']=sanitize_textarea_field(substr((string)($item['iconListItems']??''),0,1800));
+            $entry['iconListSymbol']=in_array(($item['iconListSymbol']??''),['check','star','arrow','heart'],true)?$item['iconListSymbol']:'check';
+            $entry['iconListColor']=sanitize_hex_color((string)($item['iconListColor']??'#16a34a')) ?: '#16a34a';
+        }
+        if ($type === 'iconbox') {
+            $allowed=['star','check','heart','book','lightbulb','globe','music','plane','mail','phone'];
+            $icon=sanitize_key((string)($item['iconBoxIcon']??'star'));
+            $entry['iconBoxIcon']=in_array($icon,$allowed,true)?$icon:'star';
+            $entry['iconBoxTitle']=sanitize_text_field(substr((string)($item['iconBoxTitle']??''),0,160));
+            $entry['iconBoxText']=sanitize_textarea_field(substr((string)($item['iconBoxText']??''),0,2000));
+            $c=(string)($item['iconBoxColor']??'#2563eb');
+            $entry['iconBoxColor']=preg_match('/^#[0-9a-fA-F]{6}$/',$c)?$c:'#2563eb';
+        }
+        if ($type === 'divider') {
+            $entry['dividerThickness']=min(10,max(1,(int)($item['dividerThickness']??2)));
+            $entry['dividerWidth']=min(100,max(10,(int)($item['dividerWidth']??100)));
+            $color=(string)($item['dividerColor']??'#ccd8e5');
+            $entry['dividerColor']=preg_match('/^#[0-9a-fA-F]{6}$/',$color)?$color:'#ccd8e5';
+        }
+        if ($type === 'gallery') {
+            $entry['galleryColumns']=min(4,max(2,(int)($item['galleryColumns']??3)));
+            $entry['galleryImages']=[];
+            if (!empty($item['galleryImages']) && is_array($item['galleryImages'])) {
+                foreach (array_slice($item['galleryImages'],0,24) as $picture) {
+                    if (!is_array($picture)) continue;
+                    // Alpha 0.1.28: validate gallery fields before WordPress sanitizers.
+                    // Reject malformed URLs; retain image order and supported metadata.
+                    $raw_url=$picture['url']??'';
+                    if (!is_string($raw_url) || $raw_url==='') continue;
+                    $url=esc_url_raw($raw_url, ['http','https']);
+                    // Alpha 0.1.29: WordPress Studio uses local site domains that
+                    // wp_http_validate_url() intentionally rejects as non-public.
+                    // Permit a same-site HTTP(S) image without relaxing remote URL checks.
+                    $image_host=wp_parse_url($url, PHP_URL_HOST);
+                    $site_host=wp_parse_url(home_url('/'), PHP_URL_HOST);
+                    $same_site=is_string($image_host) && is_string($site_host)
+                        && $image_host!=='' && strcasecmp($image_host,$site_host)===0;
+                    if (!$url || (!$same_site && !wp_http_validate_url($url))) continue;
+                    $raw_alt=$picture['alt']??'';
+                    $raw_caption=$picture['caption']??'';
+                    $alt=is_string($raw_alt) ? sanitize_text_field(substr($raw_alt,0,500)) : '';
+                    $caption=is_string($raw_caption) ? sanitize_text_field(substr($raw_caption,0,1000)) : '';
+                    $entry['galleryImages'][]=['url'=>$url,'alt'=>$alt,'caption'=>$caption];
+                }
+            }
+        }
+        if ($type === 'video') $entry['videoAspect'] = in_array($item['videoAspect']??'16:9',['16:9','4:3','auto'],true) ? ($item['videoAspect']??'16:9') : '16:9';
+        if ($type === 'video') $entry['videoPoster'] = isset($item['videoPoster']) ? esc_url_raw($item['videoPoster']) : '';
+        if ($type === 'video') {
+            $video_source = $item['videoSource'] ?? 'auto';
+            $entry['videoSource'] = is_string($video_source) && in_array($video_source, ['auto','youtube','vimeo','dailymotion','videopress','hosted'], true) ? $video_source : 'auto';
+            foreach (['videoAutoplay','videoMuted','videoLoop','videoControls','videoCaptions','videoPrivacy'] as $key) $entry[$key] = $key==='videoControls' ? (!array_key_exists($key,$item) || !empty($item[$key])) : !empty($item[$key]);
+            foreach (['videoStart','videoEnd'] as $key) $entry[$key] = isset($item[$key]) && is_numeric($item[$key]) ? max(0,min(86400,(int)$item[$key])) : 0;
+            $entry['videoCaptionsUrl'] = isset($item['videoCaptionsUrl']) ? esc_url_raw($item['videoCaptionsUrl']) : '';
+        }
+        if ($type === 'image') {
+            $entry['alt'] = isset($item['alt']) ? sanitize_text_field($item['alt']) : '';
+            $entry['imageCaption'] = isset($item['imageCaption']) ? sanitize_text_field($item['imageCaption']) : '';
+            $entry['imageCaptionAlign'] = in_array(($item['imageCaptionAlign'] ?? 'center'), ['left','center','right'], true) ? ($item['imageCaptionAlign'] ?? 'center') : 'center';
+            $entry['imageCaptionSize'] = in_array((int)($item['imageCaptionSize'] ?? 14), [12,14,16,18,20], true) ? (int)($item['imageCaptionSize'] ?? 14) : 14;
+            $entry['imageCaptionWeight'] = (($item['imageCaptionWeight'] ?? 'normal') === 'bold') ? 'bold' : 'normal';
+            $entry['imageCaptionStyle'] = (($item['imageCaptionStyle'] ?? 'normal') === 'italic') ? 'italic' : 'normal';
+            $entry['imageCaptionDecoration'] = (($item['imageCaptionDecoration'] ?? 'none') === 'underline') ? 'underline' : 'none';
+            $entry['imageCaptionGap'] = in_array((int)($item['imageCaptionGap'] ?? 8), [0,4,8,12,16,24], true) ? (int)($item['imageCaptionGap'] ?? 8) : 8;
+            $entry['imageCaptionPadding'] = in_array((int)($item['imageCaptionPadding'] ?? 6), [0,4,6,8,12,16], true) ? (int)($item['imageCaptionPadding'] ?? 6) : 6;
+            $entry['imageCaptionRadius'] = in_array((int)($item['imageCaptionRadius'] ?? 0), [0,4,8,12,16,24], true) ? (int)($item['imageCaptionRadius'] ?? 0) : 0;
+            $entry['imageCaptionBorder'] = in_array((int)($item['imageCaptionBorder'] ?? 0), [0,1,2,3], true) ? (int)($item['imageCaptionBorder'] ?? 0) : 0;
+            $entry['imageCaptionBorderStyle'] = in_array(($item['imageCaptionBorderStyle'] ?? 'solid'), ['solid','dashed','dotted','double'], true) ? ($item['imageCaptionBorderStyle'] ?? 'solid') : 'solid';
+            $entry['imageCaptionLetterSpacing'] = in_array((int)($item['imageCaptionLetterSpacing'] ?? 0), [0,1,2,3], true) ? (int)($item['imageCaptionLetterSpacing'] ?? 0) : 0;
+            $entry['imageCaptionLineHeight'] = in_array((int)($item['imageCaptionLineHeight'] ?? 140), [120,140,160,180,200], true) ? (int)($item['imageCaptionLineHeight'] ?? 140) : 140;
+            $entry['imageCaptionFont'] = in_array(($item['imageCaptionFont'] ?? 'inherit'), ['inherit','arial','georgia','verdana','tahoma','trebuchet','times','courier','palatino','segoe','lucida','impact','system'], true) ? ($item['imageCaptionFont'] ?? 'inherit') : 'inherit';
+            $entry['imageCaptionTransform'] = in_array(($item['imageCaptionTransform'] ?? 'none'), ['none','uppercase','lowercase','capitalize'], true) ? ($item['imageCaptionTransform'] ?? 'none') : 'none';
+            $entry['imageCaptionBorderColor'] = sanitize_hex_color((string)($item['imageCaptionBorderColor'] ?? '#64748b')) ?: '#64748b';
+            $entry['imageCaptionBackground'] = (($item['imageCaptionBackground'] ?? 'transparent') === 'transparent' ? 'transparent' : (sanitize_hex_color((string)($item['imageCaptionBackground'] ?? '')) ?: 'transparent'));
+            $entry['imageCaptionColor'] = (($item['imageCaptionColor'] ?? 'inherit') === 'inherit' ? 'inherit' : (sanitize_hex_color($item['imageCaptionColor'] ?? '') ?: 'inherit'));
+            $entry['imageLink'] = !empty($item['imageLink']) ? esc_url_raw((string)$item['imageLink'], ['http','https']) : '';
+            foreach (['imageOffsetX','imageOffsetY'] as $offsetKey) {
+                $entry[$offsetKey] = isset($item[$offsetKey]) && is_numeric($item[$offsetKey]) ? min(120,max(-120,(int)$item[$offsetKey])) : 0;
+            }
+        }
+        foreach (['color','background','borderColor','gradientStart','gradientEnd'] as $key) {
+            if (isset($item[$key]) && is_string($item[$key])) {
+                $hex = sanitize_hex_color($item[$key]); if ($hex) $entry[$key] = $hex;
+            }
+        }
+        if (isset($item['backgroundImage']) && is_string($item['backgroundImage'])) $entry['backgroundImage']=esc_url_raw($item['backgroundImage']);
+        if (isset($item['gradientDirection']) && in_array($item['gradientDirection'], ['to right','to bottom','135deg'], true)) $entry['gradientDirection']=$item['gradientDirection'];
+        if (isset($item['shadow']) && $item['shadow']==='soft') $entry['shadow']='soft';
+        if (isset($item['align']) && in_array($item['align'], ['left','center','right'], true)) $entry['align']=$item['align'];
+        if (isset($item['weight']) && $item['weight']==='bold') $entry['weight']='bold';
+        if (in_array($type,['heading','text'],true)) {
+            $allowed_fonts=['Arial, sans-serif','Georgia, serif','Verdana, sans-serif','Tahoma, sans-serif','Trebuchet MS, sans-serif','Times New Roman, serif','Courier New, monospace','Palatino Linotype, Book Antiqua, Palatino, serif'];
+            if (isset($item['fontFamily']) && in_array($item['fontFamily'],$allowed_fonts,true)) $entry['fontFamily']=$item['fontFamily'];
+            if (!empty($item['italic'])) $entry['italic']=true;
+            if (isset($item['lineHeight']) && is_numeric($item['lineHeight'])) $entry['lineHeight']=min(3,max(1,(float)$item['lineHeight']));
+            if (isset($item['letterSpacing']) && is_numeric($item['letterSpacing'])) $entry['letterSpacing']=min(10,max(-2,(float)$item['letterSpacing']));
+        }
+        foreach (['size','mobileSize','tabletSize','imageWidth','mediaWidth','blockWidth','radius','height','padding','margin','paddingTop','paddingRight','paddingBottom','paddingLeft','marginTop','marginRight','marginBottom','marginLeft','borderWidth','buttonPadX','buttonPadY','buttonMinHeight'] as $key) {
+            if (isset($item[$key]) && is_numeric($item[$key])) {
+                $limit = in_array($key,['size','mobileSize','tabletSize'],true) ? 96 : (in_array($key,['imageWidth','mediaWidth','blockWidth'],true) ? 100 : ($key === 'height' ? 240 : ($key === 'radius' ? 50 : ($key === 'borderWidth' ? 12 : 120))));
+                $entry[$key] = min($limit, max(0,(int)$item[$key]));
+            }
+        }
+        if (in_array($type,['columns','grid'],true)) {
+            if ($type === 'grid') { $entry['gridCols']=min(4,max(2,(int)($item['gridCols']??2)));$entry['gridRows']=min(3,max(1,(int)($item['gridRows']??2))); }
+            if (isset($item['verticalAlign']) && in_array($item['verticalAlign'],['start','center','end','stretch'],true)) $entry['verticalAlign']=$item['verticalAlign'];
+            $entry['minHeight']=isset($item['minHeight']) && is_numeric($item['minHeight']) ? min(700,max(0,(int)$item['minHeight'])) : 0;
+            $entry['equalButtons']=!empty($item['equalButtons']);
+            $entry['mobileStack'] = !isset($item['mobileStack']) || (bool)$item['mobileStack'];
+            if ($type==='columns') {
+                $entry['contentFlex']=!empty($item['contentFlex']);
+                $entry['contentDirection']=($item['contentDirection']??'column')==='row'?'row':'column';
+                $entry['contentJustify']=in_array($item['contentJustify']??'', ['flex-start','center','flex-end','space-between','space-around','space-evenly'],true)?$item['contentJustify']:'flex-start';
+                $entry['contentAlign']=in_array($item['contentAlign']??'', ['stretch','flex-start','center','flex-end'],true)?$item['contentAlign']:'stretch';
+                $entry['contentGap']=min(60,max(0,(int)($item['contentGap']??12)));
+            }
+            // Container appearance is persisted only for the columns widget.
+            $entry['containerPadding'] = isset($item['containerPadding']) && is_numeric($item['containerPadding']) ? min(80,max(0,(int)$item['containerPadding'])) : 0;
+            $entry['containerRadius'] = isset($item['containerRadius']) && is_numeric($item['containerRadius']) ? min(48,max(0,(int)$item['containerRadius'])) : 0;
+            $entry['containerBg'] = isset($item['containerBg']) && preg_match('/^#[a-f0-9]{6}$/i',(string)$item['containerBg']) ? strtolower($item['containerBg']) : '';
+            $entry['columnGap'] = isset($item['columnGap']) && is_numeric($item['columnGap']) ? min(60,max(0,(int)$item['columnGap'])) : 20;
+            $entry['firstColumnWidth'] = isset($item['firstColumnWidth']) && is_numeric($item['firstColumnWidth']) ? min(80,max(20,(int)$item['firstColumnWidth'])) : 50;
+            $cols = isset($item['columns']) && is_array($item['columns']) ? $item['columns'] : [];
+            if ($type==='columns' && !empty($item['columnWidths']) && is_array($item['columnWidths'])) {
+                $candidate=array_values($item['columnWidths']); $count=min(6,count($cols));
+                if ($count>1 && count($candidate)===$count && count(array_filter($candidate,'is_numeric'))===$count) {
+                    $values=array_map('floatval',$candidate);
+                    if (min($values)>=1 && abs(array_sum($values)-100)<0.11) $entry['columnWidths']=$values;
+                }
+            }
+            if ($type==='columns' && isset($item['columnPaddings']) && is_array($item['columnPaddings']) && count($item['columnPaddings'])===min(6,count($cols))) {
+                $entry['columnPaddings']=array_map(static function($pad){$clamp=static function($v){return is_numeric($v)?min(80,max(0,(int)$v)):0;};if(is_array($pad))return ['top'=>$clamp($pad['top']??0),'right'=>$clamp($pad['right']??0),'bottom'=>$clamp($pad['bottom']??0),'left'=>$clamp($pad['left']??0)];return $clamp($pad);},array_values($item['columnPaddings']));
+            }
+            if ($type==='columns' && isset($item['columnBackgrounds']) && is_array($item['columnBackgrounds']) && count($item['columnBackgrounds'])===min(6,count($cols))) {
+                $entry['columnBackgrounds']=array_map(static function($c){return is_string($c)&&preg_match('/^#[0-9a-f]{6}$/i',$c)?$c:'';},array_values($item['columnBackgrounds']));
+            }
+            foreach (['columnTextColors','columnLinkColors'] as $colorKey) {
+                if ($type==='columns' && isset($item[$colorKey]) && is_array($item[$colorKey]) && count($item[$colorKey])===min(6,count($cols))) {
+                    $entry[$colorKey]=array_map(static function($color){return is_string($color)&&preg_match('/^#[0-9a-f]{6}$/i',$color)?$color:'';},array_values($item[$colorKey]));
+                }
+            }
+            foreach (['columnBorderWidths'=>12,'columnBorderRadii'=>60] as $key=>$limit) {
+                if ($type==='columns' && isset($item[$key]) && is_array($item[$key]) && count($item[$key])===min(6,count($cols))) {
+                    $entry[$key]=array_map(static function($v) use ($limit){return is_numeric($v)?min($limit,max(0,(int)$v)):0;},array_values($item[$key]));
+                }
+            }
+            foreach (['columnEntranceDurations'=>[200,2500,780],'columnEntranceDelays'=>[0,2000,0]] as $key=>$bounds) {
+                if ($type==='columns' && isset($item[$key]) && is_array($item[$key]) && count($item[$key])===min(6,count($cols))) {
+                    $entry[$key]=array_map(static function($v) use ($bounds) {
+                        return is_numeric($v) ? min($bounds[1],max($bounds[0],(int)$v)) : $bounds[2];
+                    },array_values($item[$key]));
+                }
+            }
+            if ($type==='columns' && isset($item['columnEntranceRepeats']) && is_array($item['columnEntranceRepeats']) && count($item['columnEntranceRepeats'])===min(6,count($cols))) {
+                $entry['columnEntranceRepeats']=array_map(static function($v){return $v === true || $v === 1 || $v === '1';},array_values($item['columnEntranceRepeats']));
+            }
+            if ($type==='columns' && isset($item['columnEntranceEffects']) && is_array($item['columnEntranceEffects']) && count($item['columnEntranceEffects'])===min(6,count($cols))) {
+                $entry['columnEntranceEffects']=array_map(static function($v){return in_array($v,['none','fade','slide','slide-down','slide-left','slide-right','rotate','flip','bounce','pulse','shake','swing','wobble','tada','jello','rubber-band','heartbeat','flash','zoom'],true)?$v:'none';},array_values($item['columnEntranceEffects']));
+            }
+            if ($type==='columns' && isset($item['columnHoverEffects']) && is_array($item['columnHoverEffects']) && count($item['columnHoverEffects'])===min(6,count($cols))) {
+                $entry['columnHoverEffects']=array_map(static function($v){return in_array($v,['none','lift','shadow','scale'],true)?$v:'none';},array_values($item['columnHoverEffects']));
+            }
+            if ($type==='columns' && isset($item['columnShadows']) && is_array($item['columnShadows']) && count($item['columnShadows'])===min(6,count($cols))) {
+                $entry['columnShadows']=array_map(static function($v){return in_array($v,['none','soft','medium','strong'],true)?$v:'none';},array_values($item['columnShadows']));
+            }
+            if ($type==='columns' && isset($item['columnBorderColors']) && is_array($item['columnBorderColors']) && count($item['columnBorderColors'])===min(6,count($cols))) {
+                $entry['columnBorderColors']=array_map(static function($v){return is_string($v)&&preg_match('/^#[0-9a-f]{6}$/i',$v)?$v:'';},array_values($item['columnBorderColors']));
+            }
+            if ($type==='columns' && isset($item['columnMargins']) && is_array($item['columnMargins']) && count($item['columnMargins'])===min(6,count($cols))) {
+                $entry['columnMargins']=array_map(static function($m){$cap=static function($v){return is_numeric($v)?min(60,max(0,(int)$v)):0;};if(is_array($m))return ['top'=>$cap($m['top']??0),'right'=>$cap($m['right']??0),'bottom'=>$cap($m['bottom']??0),'left'=>$cap($m['left']??0)];return $cap($m);},array_values($item['columnMargins']));
+            }
+            $entry['columns'] = [];
+            foreach (array_slice($cols,0,$type==='grid'?12:6) as $col) {
+                $clean_col=[];
+                if (is_array($col)) foreach (array_slice($col,0,25) as $child) {
+                    $clean_child=$this->clean_item($child,1);
+                    if ($clean_child) $clean_col[]=$clean_child;
+                }
+                $entry['columns'][]=$clean_col;
+            }
+            if ($type==='grid') { $cellCount=$entry['gridCols']*$entry['gridRows'];$entry['columns']=array_slice(array_pad($entry['columns'],$cellCount,[]),0,$cellCount); } elseif (count($entry['columns'])<1) $entry['columns']=[[]];
+        }
+        return $entry;
+    }
+    // Pro content is opaque. It may be retained only if exactly equal to the saved version
+    // at the same position. Free sanitizes and edits only its own widget types.
+    // Align opaque Pro widgets by exact saved content rather than fixed indexes.
+    // Free widgets may be inserted or reordered around them, but never rewrite them.
+    private function legacy_alignment($incoming, $original, $depth = 0) {
+        if (!is_array($incoming) || !is_array($original) || $depth > 1 || count($incoming) > ($depth ? 25 : 150)) return false;
+        if ($incoming && array_keys($incoming) !== range(0,count($incoming)-1)) return false;
+        if ($original && array_keys($original) !== range(0,count($original)-1)) return false;
+        $used=[];
+        $cursor=0;
+        foreach ($original as $index=>$prior) {
+            if (!is_array($prior) || !isset($prior['type']) || !is_string($prior['type'])) return false;
+            if (in_array($prior['type'],self::FREE_WIDGETS,true)) continue;
+            $found=false;
+            for ($j=$cursor;$j<count($incoming);$j++) {
+                if (isset($used[$j])) continue;
+                if ($incoming[$j] === $prior) { $used[$j]=$index; $cursor=$j+1; $found=true; break; }
+            }
+            if (!$found) return false;
+        }
+        $result=[];
+        $usedContainers=[];
+        foreach ($incoming as $i=>$item) {
+            if (!is_array($item) || empty($item['type']) || !is_string($item['type'])) return false;
+            if (!in_array($item['type'],self::FREE_WIDGETS,true)) {
+                if (!array_key_exists($i,$used)) return false;
+                $result[$i]=$used[$i];
+                continue;
+            }
+            if (in_array($item['type'],['columns','grid'],true)) {
+                if ($depth || !isset($item['columns']) || !is_array($item['columns'])) return false;
+                // Identify the source container by its unchanged legacy Pro children,
+                // even if new Free blocks were inserted before the container.
+                $proChildren = static function($columns) {
+                    $found=[];
+                    foreach ((array)$columns as $ci=>$col) {
+                        foreach ((array)$col as $child) {
+                            if (!is_array($child) || !isset($child['type']) || !is_string($child['type'])) return false;
+                            if (!in_array($child['type'], self::FREE_WIDGETS, true)) $found[$ci][]=$child;
+                        }
+                    }
+                    return $found;
+                };
+                $signature=$proChildren($item['columns']);
+                if ($signature===false) return false;
+                $sourceIndex=$i;
+                if ($signature) {
+                    $sourceIndex=null;
+                    foreach ($original as $oi=>$candidate) {
+                        if (!is_array($candidate) || ($candidate['type']??'')!==$item['type']) continue;
+                        if ($proChildren($candidate['columns']??[])===$signature) {
+                            if ($sourceIndex!==null) return false; // ambiguous; refuse save
+                            $sourceIndex=$oi;
+                        }
+                    }
+                    if ($sourceIndex===null) return false;
+                    if (isset($usedContainers[$sourceIndex])) return false;
+                    $usedContainers[$sourceIndex]=true;
+                }
+                $oldcolumns=(($original[$sourceIndex]['type']??'')===$item['type'] && isset($original[$sourceIndex]['columns']) && is_array($original[$sourceIndex]['columns']))?$original[$sourceIndex]['columns']:[];
+                $childMaps=[];
+                foreach ($item['columns'] as $c=>$column) {
+                    $map=$this->legacy_alignment($column,$oldcolumns[$c]??[],$depth+1);
+                    if ($map===false) return false;
+                    $childMaps[$c]=$map;
+                }
+                foreach ($oldcolumns as $c=>$oldcolumn) if (!array_key_exists($c,$item['columns'])) {
+                    foreach ((array)$oldcolumn as $child) if (!in_array($child['type']??'',self::FREE_WIDGETS,true)) return false;
+                }
+                $result[$i]=['children'=>$childMaps,'prior'=>$oldcolumns];
+            } elseif (!$this->valid_layout_item($item,$depth>0)) return false;
+        }
+        // A removed Free container must not silently remove its opaque Pro children.
+        foreach ($original as $oi=>$prior) {
+            if (!in_array($prior['type'], ['columns','grid'], true)) continue;
+            foreach (($prior['columns'] ?? []) as $column) {
+                foreach ((array)$column as $child) {
+                    if (!in_array($child['type'] ?? '', self::FREE_WIDGETS, true)
+                        && !isset($usedContainers[$oi])) return false;
+                }
+            }
+        }
+        return $result;
+    }
+    private function clean_mixed_tree($incoming,$old,$map,$depth=0) {
+        $clean=[];
+        foreach ($incoming as $i=>$item) {
+            if (!in_array($item['type'],self::FREE_WIDGETS,true)) {
+                $clean[]=$old[$map[$i]];
+                continue;
+            }
+            $sanitized=$this->clean_item($item,$depth);
+            if (!$sanitized) return false;
+            if (in_array($item['type'],['columns','grid'],true)) {
+                $sanitized['columns']=[];
+                $ref=$map[$i];
+                foreach ($item['columns'] as $c=>$column) {
+                    $nested=$this->clean_mixed_tree($column,$ref['prior'][$c]??[],$ref['children'][$c],$depth+1);
+                    if ($nested===false) return false;
+                    $sanitized['columns'][]=$nested;
+                }
+            }
+            $clean[]=$sanitized;
+        }
+        return $clean;
+    }
+    private function store_layout($post_id, $raw) {
+        if (!$this->valid_layout($raw, true)) return false;
+        $incoming=json_decode($raw,true);
+        $existing=$this->current_raw($post_id);
+        if (!$this->valid_layout($existing, true)) return false;
+        $old=json_decode($existing,true);
+        if (!is_array($incoming) || !is_array($old)) return false;
+        $alignment=$this->legacy_alignment($incoming,$old);
+        if ($alignment===false) return false;
+        try { $clean=$this->clean_mixed_tree($incoming,$old,$alignment); } catch (\Throwable $error) { return false; }
+        if ($clean===false) return false;
+        $encoded=wp_json_encode($clean,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        if (!is_string($encoded) || strlen($encoded)>1048576) return false;
+        if ($existing !== $encoded && !$this->snapshot_legacy_safe($post_id,$existing)) return false;
+        update_post_meta($post_id,self::META,wp_slash($encoded));
+        wp_cache_delete($post_id,'post_meta');
+        return (string)get_post_meta($post_id,self::META,true)===$encoded;
+    }
+    private function snapshot_legacy_safe($post_id,$raw) {
+        // Store an exact backup even when legacy Pro widgets cannot be validated by the Free schema.
+        if (!is_string($raw) || strlen($raw)>1048576 || !is_array(json_decode($raw,true))) return false;
+        return $this->write_snapshot($post_id,$raw);
+    }
+    private function allowed_page($id) {
+        if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id) || !metadata_exists('post',$id,self::META)) wp_die('Página não autorizada.');
+    }
+    // 1.7.366: refuse malformed nested blocks before any write; never silently drop a column child.
+    private function valid_layout_item($item, $nested = false, $allow_legacy = false) {
+        if (!is_array($item) || !isset($item['type']) || !is_string($item['type'])) return false;
+        // This mode is only a shape check. store_layout() must also match every
+        // opaque widget against the previously stored data before allowing a save.
+        if (!in_array($item['type'], self::FREE_WIDGETS, true)) return $allow_legacy;
+        $structured = ['columns','galleryImages','columnWidths','columnPaddings',
+            'columnBackgrounds','columnTextColors','columnLinkColors','columnBorderWidths',
+            'columnBorderRadii','columnEntranceDurations','columnEntranceDelays',
+            'columnEntranceRepeats','columnEntranceEffects','columnHoverEffects',
+            'columnShadows','columnBorderColors','columnMargins'];
+        foreach ($item as $field=>$value) {
+            if (is_array($value) && !in_array($field, $structured, true)) return false;
+        }
+        if ($nested && in_array($item['type'], ['columns','grid'], true)) return false;
+        // Free Alpha 0.1.10: reject non-scalar values before WordPress text sanitizers.
+        // A malformed import must not cause a PHP TypeError or partial overwrite.
+        foreach (['value','alt','caption','url','mediaTitle','title','transcript','text','link','src'] as $field) {
+            if (array_key_exists($field, $item) && !is_string($item[$field]) && !is_numeric($item[$field])) return false;
+        }
+        foreach (['galleryImages','videoItems','tracks'] as $collection) {
+            if (!array_key_exists($collection, $item)) continue;
+            if (!is_array($item[$collection]) || count($item[$collection]) > 100) return false;
+            if (count($item[$collection]) && array_keys($item[$collection]) !== range(0, count($item[$collection])-1)) return false;
+            foreach ($item[$collection] as $entry) {
+                if (!is_array($entry)) return false;
+                foreach (['url','title','alt','caption'] as $field) {
+                    if (array_key_exists($field,$entry) && !is_string($entry[$field]) && !is_numeric($entry[$field])) return false;
+                }
+            }
+        }
+        if (!in_array($item['type'], ['columns','grid'], true)) return true;
+        if (!isset($item['columns']) || !is_array($item['columns']) || count($item['columns']) > ($item['type']==='grid' ? 12 : 6)) return false;
+        // Arrays must be ordered JSON lists; associative objects or sparse numeric keys
+        // cannot be represented safely by the editor and must never be partially saved.
+        if (count($item['columns']) > 0 && array_keys($item['columns']) !== range(0, count($item['columns']) - 1)) return false;
+        foreach ($item['columns'] as $column) {
+            if (!is_array($column) || count($column)>25) return false;
+            if (count($column) > 0 && array_keys($column) !== range(0, count($column) - 1)) return false;
+            foreach ($column as $child) if (!$this->valid_layout_item($child, true, $allow_legacy)) return false;
+        }
+        return true;
+    }
+    private function valid_layout($raw, $allow_legacy = false) {
+        if (!is_string($raw) || strlen($raw)>1048576) return false;
+        if (substr(ltrim($raw), 0, 1) !== '[') return false;
+        $v=json_decode($raw,true);
+        return is_array($v) && (count($v)===0 || array_keys($v)===range(0,count($v)-1)) && count($v)<=150 && !array_filter($v, function($item) use ($allow_legacy){ return !$this->valid_layout_item($item, false, $allow_legacy); });
+    }
+    private function current_raw($id) { return (string)get_post_meta($id,self::META,true); }
+    private function snapshot($id,$raw) {
+        if (!$this->valid_layout($raw)) return false;
+        return $this->write_snapshot($id,$raw);
+    }
+    // Both normal saves and import/restore must use the same history retention
+    // and duplicate checks. Preserve opaque legacy data without rewriting it.
+    private function write_snapshot($id,$raw) {
+        $rows=get_post_meta($id,self::BACKUP_META,false);
+        if (count($rows)>0) {
+            $latest=end($rows);
+            // Verify the stored backup before reusing it. Corrupted metadata must
+            // never suppress a new snapshot or trigger a PHP TypeError.
+            if (is_array($latest) && isset($latest['hash'], $latest['data'])
+                && is_string($latest['hash']) && preg_match('/^[a-f0-9]{64}$/', $latest['hash'])
+                && is_string($latest['data']) && hash_equals(hash('sha256', $latest['data']), $latest['hash'])
+                && hash_equals($latest['hash'], hash('sha256', $raw))) return true;
+        }
+        $row=['created'=>current_time('mysql'),'hash'=>hash('sha256',$raw),'data'=>$raw];
+        $ok=add_post_meta($id,self::BACKUP_META,wp_slash($row));
+        if (!$ok) return false;
+        $rows=get_post_meta($id,self::BACKUP_META,false);
+        if (count($rows)>20) {
+            // Use the WordPress metadata API instead of direct SQL.
+            // Its value-based deletion could remove *all* identical rows. When
+            // an oldest snapshot has duplicates, keep the history untouched
+            // rather than accidentally deleting additional backups.
+            $excess = count($rows) - 20;
+            for ($i = 0; $i < $excess; $i++) {
+                $oldest = $rows[$i];
+                if (!is_array($oldest)) {
+                    break; // Fail safe: do not prune malformed legacy history.
+                }
+                $matches = 0;
+                foreach ($rows as $candidate) {
+                    if ($candidate === $oldest) {
+                        $matches++;
+                    }
+                }
+                if ($matches !== 1) {
+                    break; // Never delete multiple snapshots with one operation.
+                }
+                // WordPress unslashes metadata values before SQL comparisons.
+                if (!delete_post_meta($id, self::BACKUP_META, wp_slash($oldest))) {
+                    break; // Do not delete further snapshots after a failure.
+                }
+            }
+        }
+        return true;
+    }
+    private function write_checked($id,$raw,$expected_hash) {
+        // Verify integrity markers before comparing or writing anything.
+        if (!is_string($expected_hash) || !preg_match('/^[a-f0-9]{64}$/', $expected_hash)
+            || !is_string($raw) || strlen($raw) > 1048576) {
+            return 'Dados de confirmação inválidos. Nenhuma alteração realizada.';
+        }
+        $existing=$this->current_raw($id);
+        if (!hash_equals($expected_hash,hash('sha256',$existing))) return 'O layout mudou desde a verificação. Nenhuma alteração realizada.';
+        if (!$this->valid_layout($existing) || !$this->valid_layout($raw)) return 'JSON inválido. Nenhuma alteração realizada.';
+        if ($existing===$raw) return 'O layout já é idêntico. Nada foi alterado.';
+        if (!$this->snapshot($id,$existing)) return 'Não foi possível criar o backup. Operação cancelada.';
+        $data=json_decode($raw,true);
+        $clean=[];
+        try {
+            foreach ($data as $item) { $c=$this->clean_item($item); if (!$c) return 'Bloco incompatível. Operação cancelada.'; $clean[]=$c; }
+        } catch (\Throwable $error) {
+            return 'Dados de bloco malformados. Nenhuma alteração realizada.';
+        }
+        $encoded=wp_json_encode($clean,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        if (!$this->valid_layout($encoded) || count(json_decode($encoded,true))!==count($data)) return 'Falha na validação. Operação cancelada.';
+        update_post_meta($id,self::META,wp_slash($encoded));
+        if ($this->current_raw($id)!==$encoded) return 'Falha ao confirmar a gravação. Verifique o layout e o backup.';
+        return 'OK';
+    }
+    private function redirect_notice($id,$msg,$anchor='') {
+        set_transient('sage_builder_notice_'.get_current_user_id().'_'.$id,$msg,120);
+        wp_safe_redirect(admin_url('admin.php?page=sage-page-builder&edit='.$id).($anchor === 'import' ? '#sage-layout-import' : '')); exit;
+    }
+    public function export_layout() {
+        $id=$this->posted_page_id();
+        $this->allowed_page($id);
+        check_admin_referer('sage_builder_export_'.$id);
+        $raw=$this->current_raw($id);
+        if (!$this->valid_layout($raw, true)) wp_die('Layout inválido; exportação cancelada.');
+        nocache_headers();
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: attachment; filename="sage-layout-'.$id.'-'.gmdate('Ymd-His').'.json"');
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Raw, validated JSON download; HTML escaping would corrupt the exported backup.
+        echo $raw; exit;
+    }
+    private function import_notice($id,$message) {
+        $this->redirect_notice($id,$message,'import');
+    }
+    public function import_preview() {
+        $id=$this->posted_page_id();
+        $this->allowed_page($id);
+        check_admin_referer('sage_builder_import_'.$id);
+        // Alpha 0.1.13: never trust client-provided upload size or field types.
+        // Limit bytes read from disk to avoid excess memory use for forged uploads.
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Uploaded file metadata is validated for type, size, extension and is_uploaded_file() below.
+        $upload = isset($_FILES['sage_json']) ? $_FILES['sage_json'] : null;
+        if (!is_array($upload) || !isset($upload['error'], $upload['size'], $upload['name'], $upload['tmp_name'])
+            || !is_int($upload['error']) || $upload['error'] !== UPLOAD_ERR_OK
+            || !is_int($upload['size']) || $upload['size'] <= 0 || $upload['size'] > 1048576
+            || !is_string($upload['name']) || !is_string($upload['tmp_name'])) {
+            $this->import_notice($id,'Arquivo ausente, inválido ou maior que 1 MB.');
+        }
+        if (strtolower(pathinfo($upload['name'], PATHINFO_EXTENSION)) !== 'json'
+            || !is_uploaded_file($upload['tmp_name'])) {
+            $this->import_notice($id,'Selecione um arquivo .json válido.');
+        }
+        $actual_size = filesize($upload['tmp_name']);
+        if ($actual_size === false || $actual_size <= 0 || $actual_size > 1048576) {
+            $this->import_notice($id,'Arquivo maior que 1 MB ou ilegível. Nada foi modificado.');
+        }
+        $raw = file_get_contents($upload['tmp_name'], false, null, 0, 1048577);
+        // Fail closed if a file changes between stat and read or cannot be read.
+        // Do not store a partial layout as a pending import.
+        if (!is_string($raw) || strlen($raw) !== $actual_size || strlen($raw) !== $upload['size']) {
+            $this->import_notice($id,'Arquivo incompleto ou alterado durante a leitura. Nada foi modificado.');
+        }
+        if (!$this->valid_layout($raw)) {
+            $rejected=json_decode($raw,true);
+            if (is_array($rejected) && ($rejected['format']??null)==='sage-page-builder-layout-backup') {
+                $this->import_notice($id,'Este é um backup do editor. Use Restaurar backup no editor (com confirmação) na página de origem. Para transferir um layout entre páginas, use o arquivo gerado por Exportar layout JSON. Nada foi modificado.');
+            }
+            $this->import_notice($id,'JSON inválido, widget Pro ou estrutura incompatível. Nada foi modificado.');
+        }
+        $arr=json_decode($raw,true);
+        try {
+            foreach ($arr as $item) if (!$this->clean_item($item)) $this->import_notice($id,'Há blocos incompatíveis. Nada foi modificado.');
+        } catch (\Throwable $error) {
+            $this->import_notice($id,'Dados de bloco malformados. Nada foi modificado.');
+        }
+        $token=wp_generate_password(24,false,false);
+        set_transient('sage_builder_import_'.get_current_user_id().'_'.$id,['token'=>$token,'raw'=>$raw,'current_hash'=>hash('sha256',$this->current_raw($id))],10*MINUTE_IN_SECONDS);
+        $this->import_notice($id,'Arquivo verificado: '.count($arr).' blocos. Para importar, confira e confirme abaixo.');
+    }
+    public function import_confirm() {
+        $id=$this->posted_page_id();
+        $this->allowed_page($id);
+        check_admin_referer('sage_builder_import_confirm_'.$id);
+        $key='sage_builder_import_'.get_current_user_id().'_'.$id;
+        $task=get_transient($key);
+        delete_transient($key);
+        // Alpha 0.1.15: validate transient and request shapes before comparing hashes.
+        $token = isset($_POST['sage_token']) && is_string($_POST['sage_token']) ? sanitize_text_field(wp_unslash($_POST['sage_token'])) : null;
+        if (!is_array($task) || !isset($task['token'], $task['raw'], $task['current_hash'])
+            || !is_string($task['token']) || !is_string($task['raw']) || !is_string($task['current_hash'])
+            || !is_string($token) || $token === '' || !hash_equals($task['token'], $token)
+            || !preg_match('/^[a-f0-9]{64}$/', $task['current_hash'])) {
+            $this->redirect_notice($id,'Confirmação expirada ou inválida. Envie o arquivo novamente.');
+        }
+        $result=$this->write_checked($id,$task['raw'],$task['current_hash']);
+        $this->redirect_notice($id,$result==='OK'?'Importação concluída. Backup anterior preservado.':$result);
+    }
+    public function restore_backup() {
+        $id=$this->posted_page_id();
+        $this->allowed_page($id);
+        check_admin_referer('sage_builder_restore_'.$id);
+        // Alpha 0.1.15: reject array/object parameters before string sanitization.
+        $selected_input = isset($_POST['backup_hash']) && is_string($_POST['backup_hash']) ? sanitize_text_field(wp_unslash($_POST['backup_hash'])) : null;
+        $expected_input = isset($_POST['current_hash']) && is_string($_POST['current_hash']) ? sanitize_text_field(wp_unslash($_POST['current_hash'])) : null;
+        if (!is_string($selected_input) || !is_string($expected_input)) {
+            $this->redirect_notice($id,'Identificadores do backup inválidos. Nada foi alterado.');
+        }
+        $selected=$selected_input;
+        $expected=$expected_input;
+        if (!preg_match('/^[a-f0-9]{64}$/', $selected) || !preg_match('/^[a-f0-9]{64}$/', $expected)) {
+            $this->redirect_notice($id,'Identificadores do backup inválidos. Nada foi alterado.');
+        }
+        $rows=get_post_meta($id,self::BACKUP_META,false);
+        $match=null;
+        foreach (array_reverse($rows) as $row) if (is_array($row) && isset($row['hash'],$row['data']) && is_string($row['hash']) && is_string($row['data']) && hash_equals($row['hash'],$selected) && hash_equals(hash('sha256',$row['data']),$selected)) {$match=$row; break;}
+        if (!$match) $this->redirect_notice($id,'Backup não encontrado ou inválido.');
+        $result=$this->write_checked($id,$match['data'],$expected);
+        $this->redirect_notice($id,$result==='OK'?'Backup restaurado. A versão anterior também foi preservada.':$result);
+    }
+    private function backup_panel($id) {
+        $action=esc_url(admin_url('admin-post.php'));
+        $hash=hash('sha256',$this->current_raw($id));
+        echo '<div class="sage-i18n-backup"><hr><h2>Segurança do layout — v1.6.5</h2>';
+        $key='sage_builder_notice_'.get_current_user_id().'_'.$id;
+        $notice=get_transient($key);
+        if ($notice !== false) {
+            delete_transient($key);
+            // A corrupted transient must not cause PHP errors in the editor.
+            if (is_string($notice) && $notice !== '') {
+                echo '<div class="notice notice-info"><p>'.esc_html($notice).'</p></div>';
+            }
+        }
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $action is generated via esc_url(admin_url('admin-post.php')).
+        echo '<form method="post" action="'.esc_url($action).'"><input type="hidden" name="action" value="sage_builder_export"><input type="hidden" name="sage_page_id" value="'.(int)$id.'">';
+        wp_nonce_field('sage_builder_export_'.$id);
+        submit_button('Exportar layout JSON','secondary','submit',false);
+        echo '</form>';
+        echo '<div id="sage-layout-import" style="scroll-margin-top:24px"><h3>Importar layout</h3><p>O arquivo será verificado antes de habilitar a confirmação. Limite: 1 MB. Importar substitui o layout desta página, após backup.</p>';
+        echo '<p>Selecione um arquivo gerado por <strong>Exportar layout JSON</strong>. O botão <strong>Baixar backup do layout (JSON)</strong> gera outro formato, destinado a <strong>Restaurar backup no editor (com confirmação)</strong> na página de origem. Restaurar no editor exige salvar depois para gravar no WordPress.</p>';
+        if (is_string($notice) && $notice !== '') {
+            echo '<div role="status" aria-live="polite" style="padding:10px 12px;margin:10px 0;background:#f0f6fc;border-left:4px solid #2271b1;max-width:640px"><strong>Resultado da verificação:</strong> '.esc_html($notice).'</div>';
+        }
+        echo '<form method="post" enctype="multipart/form-data" action="'.esc_url($action).'"><input type="hidden" name="action" value="sage_builder_import_preview"><input type="hidden" name="sage_page_id" value="'.(int)$id.'">';
+        wp_nonce_field('sage_builder_import_'.$id);
+        echo '<input type="file" name="sage_json" accept=".json,application/json" required> ';
+        submit_button('Verificar arquivo','secondary','submit',false);
+        echo '</form></div>';
+        $pending=get_transient('sage_builder_import_'.get_current_user_id().'_'.$id);
+        if (is_array($pending) && isset($pending['current_hash'], $pending['raw'], $pending['token'])
+            && is_string($pending['current_hash']) && preg_match('/^[a-f0-9]{64}$/', $pending['current_hash'])
+            && is_string($pending['raw']) && strlen($pending['raw']) <= 1048576
+            && is_string($pending['token']) && $pending['token'] !== ''
+            && $this->valid_layout($pending['raw'])
+            && hash_equals($pending['current_hash'], $hash)) {
+            echo '<p><strong>Arquivo pronto:</strong> '.count(json_decode($pending['raw'],true)).' blocos. Confirme a substituição somente se esta for a página certa.</p>';
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $action is generated via esc_url(admin_url('admin-post.php')).
+        echo '<form method="post" action="'.esc_url($action).'"><input type="hidden" name="action" value="sage_builder_import_confirm"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="sage_token" value="'.esc_attr($pending['token']).'">';
+            wp_nonce_field('sage_builder_import_confirm_'.$id);
+            submit_button('Confirmar importação com backup','primary','submit',false);
+            echo '</form>';
+        }
+        $rows=array_reverse(get_post_meta($id,self::BACKUP_META,false));
+        echo '<h3>Histórico automático (até 20 versões)</h3>';
+        if (!$rows) echo '<p>Nenhum backup automático ainda. Um backup é criado antes de cada alteração do layout.</p>';
+        foreach ($rows as $row) {
+            if (!is_array($row) || !isset($row['data'], $row['hash'])
+                || !is_string($row['data']) || !is_string($row['hash'])
+                || !preg_match('/^[a-f0-9]{64}$/', $row['hash'])
+                || !hash_equals(hash('sha256', $row['data']), $row['hash'])
+                || !$this->valid_layout($row['data'])) continue;
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $action is generated via esc_url(admin_url('admin-post.php')).
+        echo '<form method="post" action="'.esc_url($action).'" style="margin:8px 0"><input type="hidden" name="action" value="sage_builder_restore"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="backup_hash" value="'.esc_attr($row['hash']).'"><input type="hidden" name="current_hash" value="'.esc_attr($hash).'">';
+            wp_nonce_field('sage_builder_restore_'.$id);
+            echo '<span>'.esc_html(isset($row['created']) && is_scalar($row['created']) ? (string)$row['created'] : 'Data indisponível').' — '.count(json_decode($row['data'],true)).' blocos </span> ';
+            submit_button('Restaurar esta versão','secondary','submit',false,['data-sage-confirm-restore'=>'1']);
+            echo '</form>';
+        }
+        echo '</div>';
+    }
+    private function render_item($item) {
+        if (!is_array($item) || empty($item['type'])) return '';
+        $type=$item['type'];$v=$item['value'] ?? '';
+        if ($type === 'sidebar_drawer') return Sage_Free_Sidebar_Drawer::markup($item);
+        // Free contains no Pro-specific widget rendering paths.
+        // The companion Pro plugin may render a saved legacy widget through this hook.
+        if (!in_array($type, self::FREE_WIDGETS, true)) {
+            // Only the separately installed Pro edition should supply HTML.
+            // Do not cast unexpected hook return values (arrays / WP_Error).
+            $pro_output = apply_filters('sage_page_builder_pro_widget_output', '', $item);
+            return is_string($pro_output) ? $pro_output : '';
+        }
+
+        $styles=[];
+        foreach (['color'=>'color','background'=>'background-color'] as $key=>$css) {
+            if (!empty($item[$key]) && sanitize_hex_color($item[$key])) $styles[]=$css.':'.sanitize_hex_color($item[$key]);
+        }
+        if (!empty($item['gradientStart']) && !empty($item['gradientEnd'])) $styles[]='background-image:linear-gradient('.(in_array($item['gradientDirection']??'', ['to right','to bottom','135deg'],true)?($item['gradientDirection'] ?? ''):'to right').','.sanitize_hex_color($item['gradientStart']).','.sanitize_hex_color($item['gradientEnd']).')';
+        if (!empty($item['borderWidth']) && !empty($item['borderColor']) && sanitize_hex_color($item['borderColor'])) $styles[]='border:'.min(12,(int)$item['borderWidth']).'px solid '.sanitize_hex_color($item['borderColor']);
+        if (($item['shadow'] ?? '')==='soft') $styles[]='box-shadow:0 5px 18px rgba(0,0,0,.16)';
+        if (!empty($item['backgroundImage'])) { $bg=esc_url_raw($item['backgroundImage']); if (preg_match('~^https?://~i',$bg)) $styles[]='background-image:url("'.str_replace(['"', "'", '(', ')', '\\'], '', $bg).'");background-size:cover;background-position:center'; }
+        if (!empty($item['align']) && in_array($item['align'],['left','center','right'],true)) $styles[]='text-align:'.$item['align'];
+        // Botões a 100% no controle usam largura natural, como na prévia do editor.
+        // Larguras menores que 100% continuam explícitas para layouts personalizados.
+        if (in_array($type,['heading','text','button'],true) && !empty($item['blockWidth']) && !($type==='button' && (int)$item['blockWidth']>=100)) { $width=min(100,max(20,(int)$item['blockWidth'])); $styles[]='width:'.$width.'%'; $styles[]='max-width:100%'; $styles[]='box-sizing:border-box'; $a=$item['align']??'left'; $styles[]='margin-left:'.($a==='center'||$a==='right'?'auto':'0'); $styles[]='margin-right:'.($a==='center'?'auto':'0'); }
+        if (($item['weight'] ?? '')==='bold') $styles[]='font-weight:700';
+        if (in_array($type,['heading','text'],true)) {
+            $fonts=['Arial, sans-serif','Georgia, serif','Verdana, sans-serif','Tahoma, sans-serif','Trebuchet MS, sans-serif','Times New Roman, serif','Courier New, monospace','Palatino Linotype, Book Antiqua, Palatino, serif'];
+            if (in_array($item['fontFamily']??'', $fonts,true)) $styles[]='font-family:'.$item['fontFamily'];
+            if (!empty($item['italic'])) $styles[]='font-style:italic';
+            if (isset($item['lineHeight']) && is_numeric($item['lineHeight'])) $styles[]='line-height:'.min(3,max(1,(float)$item['lineHeight']));
+            if (isset($item['letterSpacing']) && is_numeric($item['letterSpacing'])) $styles[]='letter-spacing:'.min(10,max(-2,(float)$item['letterSpacing'])).'px';
+        }
+        foreach (['size'=>'font-size','radius'=>'border-radius','padding'=>'padding','margin'=>'margin'] as $key=>$css) {
+            if (isset($item[$key]) && is_numeric($item[$key])) $styles[]=$css.':'.min($key==='size'?96:120,max(0,(int)$item[$key])).'px';
+        }
+        foreach (['paddingTop'=>'padding-top','paddingRight'=>'padding-right','paddingBottom'=>'padding-bottom','paddingLeft'=>'padding-left','marginTop'=>'margin-top','marginRight'=>'margin-right','marginBottom'=>'margin-bottom','marginLeft'=>'margin-left'] as $key=>$css) {
+            if (isset($item[$key]) && is_numeric($item[$key])) $styles[]=$css.':'.min(120,max(0,(int)$item[$key])).'px';
+        }
+        if ($type === 'button') {
+            if (isset($item['buttonPadX'])) $styles[]='padding-left:'.min(80,max(0,(int)$item['buttonPadX'])).'px;padding-right:'.min(80,max(0,(int)$item['buttonPadX'])).'px';
+            if (isset($item['buttonPadY'])) $styles[]='padding-top:'.min(60,max(0,(int)$item['buttonPadY'])).'px;padding-bottom:'.min(60,max(0,(int)$item['buttonPadY'])).'px';
+            if (!empty($item['buttonMinHeight'])) $styles[]='min-height:'.min(120,max(0,(int)$item['buttonMinHeight'])).'px';
+        }
+        if (!empty($item['tabletSize']) && is_numeric($item['tabletSize'])) $styles[]='--sage-tablet-size:'.min(96,max(10,(int)$item['tabletSize'])).'px';
+        if (!empty($item['mobileSize']) && is_numeric($item['mobileSize'])) $styles[]='--sage-mobile-size:'.min(96,max(10,(int)$item['mobileSize'])).'px';
+        $style=$styles?' style="'.esc_attr(implode(';',$styles)).'"':'';
+        switch ($type) {
+            // Free: never execute Pro-only shortcode or custom HTML widgets, even
+            // if legacy data was inserted directly into post metadata.
+            case 'heading':return '<h2 class="sage-responsive-text"'.$style.'>'.esc_html($v).'</h2>';
+            case 'text':return '<div class="sage-builder-text sage-responsive-text"'.$style.'>'.wp_kses_post(wpautop($v)).'</div>';
+            case 'image':
+                // Alpha 0.1.27: ignore malformed legacy media data before escaping or casting.
+                if (!is_string($v)) return '';
+                $safe_image_url=esc_url($v, ['http','https']);
+                if ($safe_image_url==='') return '';
+                $safe_alt=isset($item['alt']) && is_string($item['alt']) ? $item['alt'] : '';
+                $safe_link=isset($item['imageLink']) && is_string($item['imageLink']) ? $item['imageLink'] : '';
+                $safe_caption=isset($item['imageCaption']) && is_string($item['imageCaption']) ? $item['imageCaption'] : '';
+                $width=min(100,max(10,(int)($item['imageWidth']??100)));
+                $radius=min(50,max(0,(int)($item['radius']??0)));
+                $link=esc_url($safe_link, ['http','https']);
+                $image='<img style="width:'.($link?100:$width).'%;max-width:100%;height:auto;border-radius:'.$radius.'px" loading="lazy" decoding="async" alt="'.esc_attr($safe_alt).'" src="'.$safe_image_url.'" />';
+                if ($link) $image='<a href="'.$link.'" style="display:inline-block;width:'.$width.'%;max-width:100%;" aria-label="'.esc_attr($safe_alt ?: __('Abrir link da imagem','sageenglish-website-builder')).'">'.$image.'</a>';
+                $offsetX=min(120,max(-120,(int)($item['imageOffsetX']??0)));
+                $offsetY=min(120,max(-120,(int)($item['imageOffsetY']??0)));
+                $image='<span style="display:block;position:relative;left:'.$offsetX.'px;top:'.$offsetY.'px;max-width:100%;">'.$image.'</span>';
+                $caption = trim($safe_caption);
+                if ($caption !== '') {
+                    $captionAlign = in_array(($item['imageCaptionAlign'] ?? 'center'), ['left','center','right'], true) ? $item['imageCaptionAlign'] : 'center';
+                    $captionSize = in_array((int)($item['imageCaptionSize'] ?? 14), [12,14,16,18,20], true) ? (int)($item['imageCaptionSize'] ?? 14) : 14;
+                    $captionWeight = (($item['imageCaptionWeight'] ?? 'normal') === 'bold') ? 'bold' : 'normal';
+                    $captionStyle = (($item['imageCaptionStyle'] ?? 'normal') === 'italic') ? 'italic' : 'normal';
+                    $captionDecoration = (($item['imageCaptionDecoration'] ?? 'none') === 'underline') ? 'underline' : 'none';
+                    $captionGap = in_array((int)($item['imageCaptionGap'] ?? 8), [0,4,8,12,16,24], true) ? (int)($item['imageCaptionGap'] ?? 8) : 8;
+                    $captionPadding = in_array((int)($item['imageCaptionPadding'] ?? 6), [0,4,6,8,12,16], true) ? (int)($item['imageCaptionPadding'] ?? 6) : 6;
+                    $captionPaddingX = [0=>0,4=>6,6=>10,8=>12,12=>18,16=>24][$captionPadding];
+                    $captionRadius = in_array((int)($item['imageCaptionRadius'] ?? 0), [0,4,8,12,16,24], true) ? (int)($item['imageCaptionRadius'] ?? 0) : 0;
+                    $captionBorder = in_array((int)($item['imageCaptionBorder'] ?? 0), [0,1,2,3], true) ? (int)($item['imageCaptionBorder'] ?? 0) : 0;
+                    $captionBorderStyle = in_array(($item['imageCaptionBorderStyle'] ?? 'solid'), ['solid','dashed','dotted','double'], true) ? $item['imageCaptionBorderStyle'] : 'solid';
+                    $captionLetterSpacing = in_array((int)($item['imageCaptionLetterSpacing'] ?? 0), [0,1,2,3], true) ? (int)($item['imageCaptionLetterSpacing'] ?? 0) : 0;
+                    $captionLineHeight = in_array((int)($item['imageCaptionLineHeight'] ?? 140), [120,140,160,180,200], true) ? (int)($item['imageCaptionLineHeight'] ?? 140) : 140;
+                    $captionFont = in_array(($item['imageCaptionFont'] ?? 'inherit'), ['inherit','arial','georgia','verdana','tahoma','trebuchet','times','courier','palatino','segoe','lucida','impact','system'], true) ? $item['imageCaptionFont'] : 'inherit';
+                    $captionFontCss = ['inherit'=>'inherit','arial'=>'Arial, Helvetica, sans-serif','georgia'=>'Georgia, serif','verdana'=>'Verdana, Geneva, sans-serif','tahoma'=>'Tahoma, Geneva, sans-serif','trebuchet'=>'"Trebuchet MS", Arial, sans-serif','times'=>'"Times New Roman", Times, serif','courier'=>'"Courier New", Courier, monospace','palatino'=>'"Palatino Linotype", "Book Antiqua", Palatino, serif','segoe'=>'"Segoe UI", Arial, sans-serif','lucida'=>'"Lucida Sans Unicode", "Lucida Grande", sans-serif','impact'=>'Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif','system'=>'system-ui, -apple-system, "Segoe UI", sans-serif'][$captionFont];
+                    $captionTransform = in_array(($item['imageCaptionTransform'] ?? 'none'), ['none','uppercase','lowercase','capitalize'], true) ? $item['imageCaptionTransform'] : 'none';
+                    $captionBorderColor = sanitize_hex_color((string)($item['imageCaptionBorderColor'] ?? '#64748b')) ?: '#64748b';
+                    $captionBackground = (($item['imageCaptionBackground'] ?? 'transparent') === 'transparent' ? 'transparent' : (sanitize_hex_color((string)($item['imageCaptionBackground'] ?? '')) ?: 'transparent'));
+                    $captionColor = (($item['imageCaptionColor'] ?? 'inherit') === 'inherit' ? 'inherit' : (sanitize_hex_color($item['imageCaptionColor'] ?? '') ?: 'inherit'));
+                    $image .= '<figcaption class="sage-image-caption" style="text-align:'.esc_attr($captionAlign).';font-size:'.$captionSize.'px;letter-spacing:'.$captionLetterSpacing.'px;line-height:'.($captionLineHeight / 100).';text-transform:'.esc_attr($captionTransform).';font-family:'.esc_attr($captionFontCss).';font-weight:'.$captionWeight.';font-style:'.$captionStyle.';text-decoration:'.$captionDecoration.';margin-top:'.$captionGap.'px;color:'.esc_attr($captionColor).';background:'.esc_attr($captionBackground).';border-radius:'.$captionRadius.'px;border:'.($captionBorder ? $captionBorder.'px '.esc_attr($captionBorderStyle).' '.esc_attr($captionBorderColor) : '0').';padding:'.($captionBackground === 'transparent' ? '0' : $captionPadding.'px '.$captionPaddingX.'px').'">'.esc_html($caption).'</figcaption>'; 
+                }
+                return '<figure'.$style.'>'.$image.'</figure>';
+            case 'socialicons':
+                $color=sanitize_hex_color((string)($item['socialColor']??'#2563eb')) ?: '#2563eb';
+                $heading=trim((string)($item['socialHeading']??''));
+                $html='<div class="sage-builder-social-icons"'.$style.'>';
+                if ($heading!=='') $html.='<h3>'.esc_html($heading).'</h3>';
+                $links='';
+                foreach (['instagram'=>'Instagram','facebook'=>'Facebook','youtube'=>'YouTube','linkedin'=>'LinkedIn','whatsapp'=>'WhatsApp'] as $network=>$label) {
+                    $url=esc_url((string)($item['social_'.$network]??''));
+                    if ($url==='') continue;
+                    $links.='<a class="sage-social-icon sage-social-'.$network.'" style="--sage-social-color:'.esc_attr($color).'" href="'.$url.'" target="_blank" rel="noopener noreferrer" aria-label="'.esc_attr($label).'">'.esc_html($label).'</a>';
+                }
+                $html.='<div class="sage-social-links">'.$links.'</div></div>';
+                return $html;
+            case 'iconlist':
+                $lines=preg_split('/\r\n|\r|\n/',(string)($item['iconListItems']??''));
+                $symbols=['check'=>'✓','star'=>'★','arrow'=>'➜','heart'=>'♥'];
+                $symbol=$symbols[$item['iconListSymbol']??'check']??'✓';
+                $color=sanitize_hex_color((string)($item['iconListColor']??'#16a34a')) ?: '#16a34a';
+                $rows='';
+                foreach(array_slice($lines,0,20) as $line) {
+                    $line=trim($line);
+                    if($line!=='') $rows.='<li><span class="sage-icon-list-mark" aria-hidden="true" style="color:'.esc_attr($color).'">'.$symbol.'</span><span>'.esc_html($line).'</span></li>';
+                }
+                return '<ul class="sage-builder-icon-list"'.$style.'>'.$rows.'</ul>';
+            case 'iconbox':
+                $symbols=['star'=>'★','check'=>'✓','heart'=>'♥','book'=>'▤','lightbulb'=>'☀','globe'=>'◎','music'=>'♫','plane'=>'✈','mail'=>'✉','phone'=>'☎'];
+                $icon=$symbols[$item['iconBoxIcon']??'star']??'★';
+                $color=(string)($item['iconBoxColor']??'#2563eb');
+                if (!preg_match('/^#[0-9a-fA-F]{6}$/',$color)) $color='#2563eb';
+                $title=esc_html($item['iconBoxTitle']??'');
+                $body=esc_html($item['iconBoxText']??'');
+                return '<div class="sage-builder-iconbox"'.$style.'><span class="sage-iconbox-symbol" aria-hidden="true" style="color:'.esc_attr($color).'">'.esc_html($icon).'</span><div class="sage-iconbox-content"><h3>'.($title?:'&nbsp;').'</h3><p>'.nl2br($body).'</p></div></div>';
+            case 'divider':
+                $thickness=min(10,max(1,(int)($item['dividerThickness']??2)));
+                $width=min(100,max(10,(int)($item['dividerWidth']??100)));
+                $color=(string)($item['dividerColor']??'#ccd8e5');
+                if (!preg_match('/^#[0-9a-fA-F]{6}$/',$color)) $color='#ccd8e5';
+                return '<div class="sage-builder-divider"'.$style.'><hr aria-hidden="true" style="border:0;border-top:'.esc_attr($thickness).'px solid '.esc_attr($color).';width:'.esc_attr($width).'%;margin:14px auto"></div>';
+            case 'gallery':
+                $cols=min(4,max(2,(int)($item['galleryColumns']??3)));
+                // Alpha 0.1.26: render only valid image entries; never output an empty gallery.
+                // Existing captions, alt text, image URLs, order and column settings are preserved.
+                $figures='';
+                $pictures=$item['galleryImages']??[];
+                if (!is_array($pictures)) return '';
+                foreach (array_slice($pictures,0,24) as $picture) {
+                    if (!is_array($picture) || !isset($picture['url']) || !is_string($picture['url'])) continue;
+                    $url=esc_url($picture['url'], ['http','https']);
+                    if (!$url) continue;
+                    $alt=isset($picture['alt']) && is_string($picture['alt']) ? $picture['alt'] : '';
+                    $caption=isset($picture['caption']) && is_string($picture['caption']) ? $picture['caption'] : '';
+                    $figures.='<figure><img loading="lazy" decoding="async" src="'.$url.'" alt="'.esc_attr($alt).'" />';
+                    if ($caption!=='') $figures.='<figcaption>'.esc_html($caption).'</figcaption>';
+                    $figures.='</figure>';
+                }
+                if ($figures==='') return '';
+                return '<div class="sage-builder-gallery" role="group" aria-label="'.esc_attr__('Galeria de imagens','sageenglish-website-builder').'" style="--sage-gallery-columns:'.$cols.';'.esc_attr(implode(';',$styles)).'">'.$figures.'</div>';
+            case 'audio':
+                if (!wp_http_validate_url($v) || !preg_match('~\.(mp3|m4a|ogg|oga|wav)(?:[?#]|$)~i',$v)) return '';
+                $width=min(100,max(20,(int)($item['mediaWidth']??100)));
+                return '<div class="sage-builder-media sage-builder-audio"'.$style.'><audio controls preload="none" style="width:'.$width.'%;max-width:100%" aria-label="'.esc_attr($item['mediaTitle']?:'Áudio').'" src="'.esc_url($v).'"></audio></div>';
+            case 'video':
+                if (!wp_http_validate_url($v)) return '';
+                $width=min(100,max(20,(int)($item['mediaWidth']??100)));
+                $url=wp_parse_url($v);$host=strtolower($url['host']??'');$path=$url['path']??'';$embed='';$kind='';$videoId='';
+                $source=$item['videoSource']??'auto';
+                $autoplay=!empty($item['videoAutoplay']);$muted=!empty($item['videoMuted']);$loop=!empty($item['videoLoop']);
+                $controls=!array_key_exists('videoControls',$item)||!empty($item['videoControls']);
+                $captions=!empty($item['videoCaptions']);$privacy=!empty($item['videoPrivacy']);
+                $begin=max(0,min(86400,(int)($item['videoStart']??0)));$end=max(0,min(86400,(int)($item['videoEnd']??0)));
+                if (in_array($host,['youtube.com','www.youtube.com','m.youtube.com','youtu.be','www.youtu.be','youtube-nocookie.com','www.youtube-nocookie.com'],true) && in_array($source,['auto','youtube'],true)) {
+                    $id='';parse_str($url['query']??'',$query);
+                    if (strpos($host, 'youtu.be') !== false) $id=trim($path,'/');
+                    elseif (preg_match('~^/(?:embed|shorts|live)/([a-zA-Z0-9_-]{11})~',$path,$m)) $id=$m[1];
+                    else $id=$query['v']??'';
+                    if (is_string($id) && preg_match('~^[a-zA-Z0-9_-]{11}$~',$id)) {$kind='youtube';$videoId=$id;$embed='https://www.'.($privacy?'youtube-nocookie':'youtube').'.com/embed/'.$id;}
+                } elseif (in_array($host,['vimeo.com','www.vimeo.com','player.vimeo.com'],true) && in_array($source,['auto','vimeo'],true) && preg_match('~/(?:video/)?([0-9]+)~',$path,$m)) {$kind='vimeo';$embed='https://player.vimeo.com/video/'.$m[1];}
+                elseif (in_array($host,['dailymotion.com','www.dailymotion.com','dai.ly','www.dai.ly'],true) && in_array($source,['auto','dailymotion'],true) && preg_match('~/(?:video/|embed/video/)?([a-zA-Z0-9]+)~',$path,$m)) {$kind='dailymotion';$embed='https://www.dailymotion.com/embed/video/'.$m[1];}
+                elseif (in_array($host,['videopress.com','www.videopress.com'],true) && in_array($source,['auto','videopress'],true) && preg_match('~^/v/([a-zA-Z0-9]+)~',$path,$m)) {$kind='videopress';$embed='https://videopress.com/embed/'.$m[1];}
+                $ratioClass=' sage-ratio-'.(in_array($item['videoAspect']??'16:9',['16:9','4:3','auto'],true) ? str_replace(':','-',($item['videoAspect']??'16:9')) : '16-9');
+                $ratio=($item['videoAspect']??'16:9')==='4:3'?'4/3':'16/9';
+                if ($embed) {
+                    $params=[];
+                    if ($kind==='youtube') {
+                        $params=['autoplay'=>$autoplay?1:0,'mute'=>$muted?1:0,'controls'=>$controls?1:0,'loop'=>$loop?1:0,'cc_load_policy'=>$captions?1:0,'playsinline'=>1];
+                        if($loop)$params['playlist']=$videoId;
+                        if($begin)$params['start']=$begin;
+                        if($end>$begin)$params['end']=$end;
+                    } elseif ($kind==='vimeo') {
+                        $params=['autoplay'=>$autoplay?1:0,'muted'=>$muted?1:0,'loop'=>$loop?1:0,'controls'=>$controls?1:0];
+                        if ($begin) $params['#t']=$begin.'s';
+                    } elseif ($kind==='dailymotion') $params=['autoplay'=>$autoplay?1:0,'mute'=>$muted?1:0,'queue-enable'=>0,'controls'=>$controls?1:0];
+                    elseif ($kind==='videopress') $params=['autoplay'=>$autoplay?1:0,'loop'=>$loop?1:0,'muted'=>$muted?1:0];
+                    if(isset($params['#t'])) {$fragment=$params['#t'];unset($params['#t']);}else $fragment='';
+                    $embed=add_query_arg($params,$embed);if($fragment)$embed.='#t='.$fragment;
+                    return '<div class="sage-builder-media sage-builder-video'.esc_attr($ratioClass).'"'.$style.'><iframe src="'.esc_url($embed).'" title="'.esc_attr($item['mediaTitle']?:'Vídeo').'" style="width:'.$width.'%;aspect-ratio:'.$ratio.';border:0" loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+                }
+                if ($source!=='auto' && $source!=='hosted') return '';
+                if (!preg_match('~\.(mp4|webm|ogv)(?:[?#]|$)~i',$v)) return '';
+                $poster= !empty($item['videoPoster']) && wp_http_validate_url($item['videoPoster']) ? ' poster="'.esc_url($item['videoPoster']).'"' : '';
+                $attrs=($controls?' controls':'').($autoplay?' autoplay':'').($muted?' muted playsinline':'').($loop?' loop':'');
+                $tracks='';$trackUrl=$item['videoCaptionsUrl']??'';
+                if ($captions && wp_http_validate_url($trackUrl) && preg_match('~\.vtt(?:[?#]|$)~i',$trackUrl)) $tracks='<track kind="captions" src="'.esc_url($trackUrl).'" srclang="pt" label="Legendas" default>';
+                return '<div class="sage-builder-media sage-builder-video'.esc_attr($ratioClass).'"'.$style.'><video'.$attrs.' preload="metadata" style="width:'.$width.'%;max-width:100%;height:auto"'.$poster.' src="'.esc_url($v).'">'.$tracks.'</video></div>';
+            case 'button':return '<p class="sage-builder-button-row" style="text-align:'.esc_attr(in_array($item['align']??'left',['left','center','right'],true)?($item['align'] ?? 'left'):'left').'"><a class="sage-builder-button sage-responsive-text"'.$style.' href="'.esc_url($item['url']??'#').'"'.(!empty($item['newTab']) ? ' target="_blank" rel="noopener noreferrer" aria-label="'.esc_attr($v.' (abre em nova aba)').'"' : '').'>'.esc_html($v).'</a></p>';
+            case 'spacer':return '<div style="height:'.min(240,max(8,(int)($item['height']??32))).'px" aria-hidden="true"></div>';
+            case 'grid':
+            case 'columns':
+                $is_grid=$type==='grid';
+                $gap=isset($item['columnGap'])?min(60,max(0,(int)$item['columnGap'])):20;
+                $class=isset($item['mobileStack']) && !$item['mobileStack'] ? 'sage-builder-columns sage-keep-mobile' : 'sage-builder-columns';
+                if ($is_grid) { $class.=' sage-builder-grid'; $styles[]='--sage-grid-columns:'.min(4,max(2,(int)($item['gridCols']??2))); $styles[]='--sage-grid-cell-padding:'.min(40,max(0,(int)($item['gridCellPadding']??0))).'px'; $styles[]='--sage-grid-cell-align:'.(in_array(($item['gridCellAlign']??'start'),['start','center','end'],true)?($item['gridCellAlign'] ?? 'start'):'start'); }
+                if (!$is_grid && ($item['containerLayout']??'grid')==='flex') { $class.=' sage-container-flex'; $styles[]='--sage-container-justify:'.(in_array($item['containerJustify']??'flex-start',['flex-start','center','flex-end','space-between','space-around','space-evenly'],true)?($item['containerJustify'] ?? 'flex-start'):'flex-start'); $styles[]='--sage-container-align:'.(in_array($item['containerAlign']??'stretch',['stretch','flex-start','center','flex-end'],true)?($item['containerAlign'] ?? 'stretch'):'stretch'); }
+                if (!$is_grid) { $styles[]='--sage-container-columns:'.min(6,max(1,count($item['columns']??[[],[]]))); }
+                if (!$is_grid && !empty($item['contentFlex']) && empty($item['equalButtons'])) {
+                    $class.=' sage-content-flex';
+                    $styles[]='--sage-content-direction:'.(($item['contentDirection']??'column')==='row'?'row':'column');
+                    $styles[]='--sage-content-justify:'.(in_array($item['contentJustify']??'', ['flex-start','center','flex-end','space-between','space-around','space-evenly'],true)?($item['contentJustify'] ?? ''):'flex-start');
+                    $styles[]='--sage-content-align:'.(in_array($item['contentAlign']??'', ['stretch','flex-start','center','flex-end'],true)?($item['contentAlign'] ?? ''):'stretch');
+                    $styles[]='--sage-content-gap:'.min(60,max(0,(int)($item['contentGap']??12))).'px';
+                }
+                $styles[]='padding:'.min(80,max(0,(int)($item['containerPadding']??0))).'px';
+                $styles[]='border-radius:'.min(48,max(0,(int)($item['containerRadius']??0))).'px';
+                if (isset($item['containerBg']) && preg_match('/^#[a-f0-9]{6}$/i',(string)$item['containerBg'])) $styles[]='background-color:'.$item['containerBg'];
+                $styles[]='gap:'.$gap.'px';
+                $styles[]='align-items:'.(in_array($item['verticalAlign']??'start',['start','center','end','stretch'],true)?($item['verticalAlign'] ?? 'start'):'start');
+                $styles[]='min-height:'.min(700,max(0,(int)($item['minHeight']??0))).'px';
+                if (!empty($item['equalButtons'])) $class.=' sage-equal-buttons';
+                if (!$is_grid && count($item['columns']??[]) === 2) { $ratio=isset($item['firstColumnWidth'])?min(80,max(20,(int)$item['firstColumnWidth'])):50; $styles[]='--sage-col-first-pct:'.$ratio.'%'; $styles[]='--sage-col-second-pct:'.(100-$ratio).'%'; $styles[]='--sage-col-first:'.$ratio.'fr'; $styles[]='--sage-col-second:'.(100-$ratio).'fr'; }
+                $customWidths=[];
+                if (!$is_grid && !empty($item['columnWidths']) && is_array($item['columnWidths']) && count($item['columnWidths'])===count($item['columns']??[])) {
+                    $candidate=array_map('floatval',$item['columnWidths']);
+                    if (count($candidate)>1 && min($candidate)>=1 && abs(array_sum($candidate)-100)<0.11) $customWidths=$candidate;
+                }
+                if ($customWidths) {
+                    $class.=' sage-custom-widths';
+                    $styles[]='grid-template-columns:'.implode(' ',array_map(static function($v){return 'minmax(0,'.max(1,$v).'fr)';},$customWidths));
+                }
+                $style=' style="'.esc_attr(implode(';',$styles)).'"';
+                $html='<div class="'.$class.'"'.$style.'>';
+                foreach (array_slice($item['columns']??[[],[]],0,$is_grid?12:6) as $columnIndex=>$column) {
+                    $customStyle=$customWidths?' style="flex:'.esc_attr((string)$customWidths[$columnIndex]).' 1 0%"':'';
+                    if (!$is_grid && isset($item['columnPaddings'][$columnIndex])) {
+                        $rawpad=$item['columnPaddings'][$columnIndex];
+                        $cap=static function($v){return min(80,max(0,(int)$v));};
+                        $padding=is_array($rawpad)?implode(' ',[$cap($rawpad['top']??0).'px',$cap($rawpad['right']??0).'px',$cap($rawpad['bottom']??0).'px',$cap($rawpad['left']??0).'px']):$cap($rawpad).'px';
+                        $customStyle=$customWidths?' style="flex:'.esc_attr((string)$customWidths[$columnIndex]).' 1 0%;padding:'.esc_attr($padding).'"':' style="padding:'.esc_attr($padding).'"';
+                    }
+                    if (!$is_grid && isset($item['columnMargins'][$columnIndex])) {
+                        $rawmargin=$item['columnMargins'][$columnIndex];
+                        $cap=static function($v){return min(60,max(0,(int)$v));};
+                        $margin=is_array($rawmargin)?implode(' ',[$cap($rawmargin['top']??0).'px',$cap($rawmargin['right']??0).'px',$cap($rawmargin['bottom']??0).'px',$cap($rawmargin['left']??0).'px']):$cap($rawmargin).'px';
+                        if ($customStyle) $customStyle=substr($customStyle,0,-1).';margin:'.esc_attr($margin).'"';
+                        else $customStyle=' style="margin:'.esc_attr($margin).'"';
+                    }
+                    if (!$is_grid && isset($item['columnBackgrounds'][$columnIndex])) {
+                        $bg=$item['columnBackgrounds'][$columnIndex];
+                        if (is_string($bg) && preg_match('/^#[0-9a-f]{6}$/i',$bg)) {
+                            if ($customStyle) $customStyle=substr($customStyle,0,-1).';background-color:'.esc_attr($bg).'"';
+                            else $customStyle=' style="background-color:'.esc_attr($bg).'"';
+                        }
+                    }
+                    if (!$is_grid) {
+                        $borderWidth=min(12,max(0,(int)($item['columnBorderWidths'][$columnIndex]??0)));
+                        $radius=min(60,max(0,(int)($item['columnBorderRadii'][$columnIndex]??0)));
+                        $borderColor=$item['columnBorderColors'][$columnIndex]??'#d1d5db';
+                        if (!is_string($borderColor)||!preg_match('/^#[0-9a-f]{6}$/i',$borderColor)) $borderColor='#d1d5db';
+                        $style='border-radius:'.$radius.'px;box-sizing:border-box';
+                        if ($borderWidth>0) $style.=';border:'.$borderWidth.'px solid '.$borderColor;
+                        $shadow=$item['columnShadows'][$columnIndex]??'none';
+                        $shadowCss=['soft'=>'0 4px 12px rgba(0,0,0,.12)','medium'=>'0 8px 22px rgba(0,0,0,.20)','strong'=>'0 12px 32px rgba(0,0,0,.30)'];
+                        if (isset($shadowCss[$shadow])) $style.=';box-shadow:'.$shadowCss[$shadow];
+                        if ($customStyle) $customStyle=substr($customStyle,0,-1).';'.esc_attr($style).'"';
+                        else $customStyle=' style="'.esc_attr($style).'"';
+                    }
+                    if (!$is_grid) {
+                        $hover=$item['columnHoverEffects'][$columnIndex]??'none';
+                        if (in_array($hover,['lift','shadow','scale'],true)) {
+                            $styleHover='--sage-hover-mode:'.$hover;
+                            if ($customStyle) $customStyle=substr($customStyle,0,-1).';'.esc_attr($styleHover).'"';
+                            else $customStyle=' style="'.esc_attr($styleHover).'"';
+                        }
+                    }
+                    $extraClasses='';
+                    // Auto contrast applies only when no column text color was chosen.
+                    $explicitText=$item['columnTextColors'][$columnIndex]??'';
+                    $colBg=$item['columnBackgrounds'][$columnIndex]??'';
+                    if ((!is_string($explicitText) || !preg_match('/^#[0-9a-f]{6}$/i',$explicitText)) && is_string($colBg) && preg_match('/^#[0-9a-f]{6}$/i',$colBg)) {
+                        $r=hexdec(substr($colBg,1,2));$g=hexdec(substr($colBg,3,2));$bl=hexdec(substr($colBg,5,2));
+                        $brightness=(0.2126*$r+0.7152*$g+0.0722*$bl);
+                        $autoColor=$brightness<145?'#ffffff':'#1f2937';
+                        $extraClasses.=' sage-column-has-text-color';
+                        if ($customStyle) $customStyle=substr($customStyle,0,-1).';--sage-col-text-color:'.esc_attr($autoColor).'"';
+                        else $customStyle=' style="--sage-col-text-color:'.esc_attr($autoColor).'"';
+                    }
+                    foreach (['columnTextColors'=>'sage-column-has-text-color','columnLinkColors'=>'sage-column-has-link-color'] as $colorKey=>$className) {
+                        $color=$item[$colorKey][$columnIndex]??'';
+                        if (is_string($color) && preg_match('/^#[0-9a-f]{6}$/i',$color)) {
+                            $extraClasses.=' '.$className;
+                            $property=$colorKey==='columnTextColors'?'--sage-col-text-color':'--sage-col-link-color';
+                            if ($customStyle) $customStyle=substr($customStyle,0,-1).';'.$property.':'.esc_attr($color).'"';
+                            else $customStyle=' style="'.$property.':'.esc_attr($color).'"';
+                        }
+                    }
+                    $hoverClass=(!$is_grid && in_array(($item['columnHoverEffects'][$columnIndex]??'none'),['lift','shadow','scale'],true))?' sage-column-hover-'.($item['columnHoverEffects'][$columnIndex]):'';
+                    $entrance=(!$is_grid && in_array(($item['columnEntranceEffects'][$columnIndex]??'none'),['fade','slide','slide-down','slide-left','slide-right','rotate','flip','bounce','pulse','shake','swing','wobble','tada','jello','rubber-band','heartbeat','flash','zoom'],true))?' sage-entrance-'.($item['columnEntranceEffects'][$columnIndex]):'';
+                    $timingAttrs='';
+                    if ($entrance !== '') {
+                        $duration=$item['columnEntranceDurations'][$columnIndex]??780;
+                        $delay=$item['columnEntranceDelays'][$columnIndex]??0;
+                        $duration=is_numeric($duration)?max(200,min(2500,(int)$duration)):780;
+                        $delay=is_numeric($delay)?max(0,min(2000,(int)$delay)):0;
+                        $timingAttrs=' data-sage-entrance-duration="'.esc_attr((string)$duration).'" data-sage-entrance-delay="'.esc_attr((string)$delay).'"';
+                        if (!empty($item['columnEntranceRepeats'][$columnIndex])) $timingAttrs.=' data-sage-entrance-repeat="1"';
+                    }
+                    $html.='<div class="sage-builder-column'.esc_attr($extraClasses.$hoverClass.$entrance).'"'.$customStyle.$timingAttrs.'>';
+                    $children=is_array($column)?array_slice($column,0,25):[];
+                    // Align the last action button even if decorative spacers follow it.
+                    // Keep ordinary blocks in their original positions whenever possible.
+                    $button_index=-1;
+                    if (!empty($item['equalButtons'])) {
+                        for ($i=count($children)-1; $i>=0; $i--) {
+                            $kind=$children[$i]['type']??'';
+                            if ($kind==='spacer') continue;
+                            if ($kind==='button') $button_index=$i;
+                            break;
+                        }
+                    }
+                    if ($button_index>=0) {
+                        $button=$children[$button_index];
+                        unset($children[$button_index]);
+                        $html.='<div class="sage-builder-column-main">';
+                        foreach ($children as $child) {
+                            // Trailing decorative spacers should not change button alignment.
+                            if (($child['type']??'')==='spacer' && $button_index>=0) continue;
+                            $html.=$this->render_item($child);
+                        }
+                        $html.='</div><div class="sage-builder-column-footer">'.$this->render_item($button).'</div>';
+                    } else {
+                        foreach ($children as $child) $html.=$this->render_item($child);
+                    }
+                    $html.='</div>';
+                }
+                return $html.'</div>';
+        }
+        return '';
+    }
+    public function register_page_shortcode() {
+        add_shortcode('sage_page', [$this, 'render_page_shortcode']);
+    }
+
+    public function render_page_shortcode($attributes = []) {
+        $attributes = shortcode_atts(['id' => ''], $attributes, 'sage_page');
+        $value = $attributes['id'];
+        // Reject signs, decimals, arrays and overflowing integers instead of coercing them.
+        if (!is_string($value) && !is_int($value)) return '';
+        $value = (string) $value;
+        if (!preg_match('/^[1-9][0-9]*$/D', $value)) return '';
+        $post_id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($post_id === false) return '';
+        $page = get_post($post_id);
+        if (!$page instanceof WP_Post || $page->post_type !== 'page') return '';
+        if (!in_array($page->post_status, ['publish', 'private', 'draft', 'pending', 'future'], true)) return '';
+        // Never expose unpublished/private layouts through a public host page.
+        if (!is_post_publicly_viewable($page) && !current_user_can('edit_post', $post_id)) return '';
+        if (post_password_required($page)) return '';
+        if (!metadata_exists('post', $post_id, self::META)) return '';
+        if (isset($this->rendering_pages[$post_id]) || count($this->rendering_pages) >= 10) return '';
+        self::enqueue_front_assets();
+        // Render only saved Sage data, without filtering post_content or changing global $post.
+        return $this->render_layout($post_id);
+    }
+
+    public static function enqueue_front_assets() {
+        $base = plugin_dir_path(__FILE__) . 'assets/';
+        $url = plugin_dir_url(__FILE__) . 'assets/';
+        if (is_file($base . 'front.css')) {
+            wp_enqueue_style('sage-builder-front', $url . 'front.css', [], filemtime($base . 'front.css'));
+        }
+        foreach (['entrance', 'column-video-align'] as $asset) {
+            if (is_file($base . $asset . '.js')) {
+                wp_enqueue_script('sage-builder-' . $asset, $url . $asset . '.js', [], filemtime($base . $asset . '.js'), true);
+            }
+        }
+    }
+
+    private function render_layout($post_id) {
+        $post_id = (int) $post_id;
+        // Shared guard also covers re-entry through Gutenberg and Pro rendering filters.
+        if (isset($this->rendering_pages[$post_id]) || count($this->rendering_pages) >= 10) return '';
+        $this->rendering_pages[$post_id] = true;
+        try {
+            return $this->render_layout_contents($post_id);
+        } finally {
+            unset($this->rendering_pages[$post_id]);
+        }
+    }
+
+    private function render_layout_contents($post_id) {
+        $raw=get_post_meta($post_id,self::META,true);
+        if (!is_string($raw) || !$raw) return '';
+        $items=json_decode($raw,true);
+        if (!is_array($items)) return '';
+        // Free renders its own blocks; Pro controls any premium sidebar layout.
+        // Preserve legacy JSON as-is; the companion Pro plugin may supply
+        // complete layout HTML through a separate integration filter.
+        $pro_layout = apply_filters('sage_page_builder_pro_layout_output', null, $items, $post_id);
+        if (is_string($pro_layout)) return $pro_layout;
+        $html = '<div class="sage-builder-page">';
+        foreach ($items as $item) {
+            if (Sage_Free_Sidebar_Drawer::is_global_item($post_id, $item)) continue;
+            if (is_array($item)) $html .= $this->render_item($item);
+        }
+        return $html.'</div>';
+    }
+    public function render($content) {
+        if (!is_singular('page') || !in_the_loop() || !is_main_query()) return $content;
+        $id=get_the_ID();
+        if (!metadata_exists('post',$id,self::META)) return $content;
+        // O bloco dinâmico já exibe o conteúdo; evita duplicação.
+        $post=get_post($id);
+        if ($post && has_block('sage/builder', $post)) return $content;
+        // Compatibilidade com páginas da versão 0.5 sem bloco.
+        if ($post && trim((string)$post->post_content) !== '') return $content;
+        return $this->render_layout($id);
+    }
+}
+new Sage_Page_Builder_Free_Alpha();
+Sage_Free_Sidebar_Drawer::register();
+// Alpha 0.1.32: evitar carregar recursos em feeds, embeds e respostas 404.
+// Conserva a deteccao de paginas Sage e blocos do Gutenberg.
+// Preserva scripts de páginas Sage e a gaveta global, sem afetar páginas comuns.
+add_action('wp_enqueue_scripts', function () {
+    // Estes contextos nao exibem a pagina Sage nem a gaveta global.
+    // Evita requisicoes desnecessarias em feeds, embeds e paginas 404.
+    if (is_feed() || is_embed() || is_404()) return;
+    $is_sage_page = false;
+    if (is_singular()) {
+        $page_id = get_queried_object_id();
+        $page = $page_id > 0 ? get_post($page_id) : null;
+        // Detecta o bloco dinamico Sage mesmo em tipos de post diferentes de pagina.
+        // Assim a otimizacao de assets nao deixa blocos existentes sem CSS/JS.
+        $uses_sage_block = $page instanceof WP_Post && has_block('sage/builder', $page);
+        $has_sage_layout = $page_id > 0 && metadata_exists('post', $page_id, '_sage_builder_layout');
+        // Elementor stores shortcode widgets in its own metadata rather than post_content.
+        $elementor_data = $page_id > 0 ? get_post_meta($page_id, '_elementor_data', true) : '';
+        $uses_sage_shortcode = $page instanceof WP_Post && (
+            has_shortcode($page->post_content, 'sage_page') ||
+            (is_string($elementor_data) && has_shortcode($elementor_data, 'sage_page'))
+        );
+        $is_sage_page = $uses_sage_shortcode || $uses_sage_block || ($page instanceof WP_Post && $page->post_type === 'page' && $has_sage_layout);
+    }
+    if (!$is_sage_page) return;
+    Sage_Page_Builder_Free_Alpha::enqueue_front_assets();
+});
+// A template may first invoke the shortcode after wp_head (including Elementor templates).
+// Print only our queued, still-unprinted stylesheet through the WordPress styles API.
+add_action('wp_footer', function () {
+    if (wp_style_is('sage-builder-front', 'enqueued') && !wp_style_is('sage-builder-front', 'done')) {
+        wp_print_styles(['sage-builder-front']);
+    }
+}, 5);

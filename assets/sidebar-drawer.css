@@ -1,0 +1,418 @@
+/* Free drawer styles; scoped so the editor panel and existing widgets are unaffected. */
+.sage-drawer-widget {
+  --sage-drawer-top: 0px;
+  display: contents;
+}
+.admin-bar .sage-drawer-widget {
+  --sage-drawer-top: 32px;
+}
+.sage-drawer-widget .sage-drawer-trigger {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  right: auto;
+  transform: translateY(-50%);
+  width: 38px;
+  min-height: 76px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100000;
+  border: 0;
+  border-radius: 0 9px 9px 0;
+  box-shadow: 0 2px 9px rgba(0, 0, 0, 0.18);
+  background: var(--sage-drawer-button-bg, #2563eb);
+  color: var(--sage-drawer-button-text, #fff);
+  cursor: pointer;
+  font-size: 22px;
+}
+.sage-drawer-widget.sage-drawer-right .sage-drawer-trigger {
+  left: auto;
+  right: 0;
+  border-radius: 9px 0 0 9px;
+}
+.sage-drawer-widget.is-open.sage-drawer-left .sage-drawer-trigger {
+  left: min(var(--sage-drawer-width, 300px), calc(100vw - 42px));
+}
+.sage-drawer-widget.is-open.sage-drawer-right .sage-drawer-trigger {
+  right: min(var(--sage-drawer-width, 300px), calc(100vw - 42px));
+}
+.sage-drawer-widget .sage-drawer-overlay[hidden] {
+  display: none !important;
+}
+.sage-drawer-widget .sage-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background: rgba(0, 0, 0, 0.48);
+}
+.sage-drawer-widget .sage-drawer-panel {
+  position: fixed;
+  top: var(--sage-drawer-top);
+  bottom: 0;
+  left: 0;
+  right: auto;
+  z-index: 99999;
+  box-sizing: border-box;
+  width: min(var(--sage-drawer-width, 300px), calc(100vw - 42px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(-105%);
+  visibility: hidden;
+  transition:
+    transform 0.25s ease,
+    visibility 0.25s ease;
+  background: var(--sage-sb-bg, #f8fafc);
+  color: var(--sage-sb-text, #222);
+  border: var(--sage-sb-border-width, 1px) solid var(--sage-sb-border, #dbe3ef);
+  border-radius: var(--sage-sb-radius, 9px);
+  padding: var(--sage-sb-padding, 20px);
+  box-shadow: var(--sage-sb-shadow, none);
+}
+.sage-drawer-widget.sage-drawer-right .sage-drawer-panel {
+  left: auto;
+  right: 0;
+  transform: translateX(105%);
+}
+.sage-drawer-widget.is-open .sage-drawer-panel {
+  visibility: visible;
+  transform: translateX(0);
+}
+.sage-drawer-widget .sage-drawer-panel h3 {
+  color: var(--sage-sb-title, #222);
+  margin: 20px 0 16px;
+}
+.sage-drawer-widget .sage-drawer-panel p {
+  color: var(--sage-sb-text, #222);
+  white-space: normal;
+}
+.sage-drawer-widget .sage-drawer-panel nav {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sage-drawer-widget .sage-drawer-panel nav a {
+  color: var(--sage-sb-link, #d00000);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.sage-drawer-widget .sage-drawer-panel nav a:hover,
+.sage-drawer-widget .sage-drawer-panel nav a:focus-visible {
+  color: var(--sage-sb-hover, #2563eb);
+}
+.sage-drawer-widget .sage-drawer-close {
+  float: right;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sage-sb-text, #222);
+  font-size: 30px;
+  cursor: pointer;
+}
+.sage-drawer-widget button:focus-visible,
+.sage-drawer-widget a:focus-visible {
+  outline: 3px solid #2271b1;
+  outline-offset: 3px;
+}
+@media (max-width: 782px) {
+  .admin-bar .sage-drawer-widget {
+    --sage-drawer-top: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sage-drawer-widget .sage-drawer-panel {
+    transition: none;
+  }
+}
+
+/* 0.4.37: explicit widget colors take priority over theme color utilities. */
+.sage-drawer-widget .sage-drawer-panel {
+  background-color: var(--sage-sb-bg, #f8fafc) !important;
+  color: var(--sage-sb-text, #222222) !important;
+  border-color: var(--sage-sb-border, #dbe3ef) !important;
+}
+.sage-drawer-widget .sage-drawer-panel h3 {
+  color: var(--sage-sb-title, #222222) !important;
+}
+.sage-drawer-widget .sage-drawer-panel p,
+.sage-drawer-widget .sage-drawer-panel .sage-drawer-close {
+  color: var(--sage-sb-text, #222222) !important;
+}
+.sage-drawer-widget .sage-drawer-panel nav a {
+  color: var(--sage-sb-link, #d00000) !important;
+}
+.sage-drawer-widget .sage-drawer-panel nav a:hover,
+.sage-drawer-widget .sage-drawer-panel nav a:focus-visible {
+  color: var(--sage-sb-hover, #2563eb) !important;
+}
+.sage-drawer-widget .sage-drawer-trigger {
+  background-color: var(--sage-drawer-button-bg, #2563eb) !important;
+  color: var(--sage-drawer-button-text, #ffffff) !important;
+}
+
+/* Optional card-style drawer. Shared between the public panel and editor preview. */
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.sage-drawer-cards .sage-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--sage-sb-bg, #edf2f7) !important;
+  overflow-x: hidden;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero {
+  position: relative;
+  flex: none;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(140deg, #203d5e, #102338);
+  padding: var(--sage-card-header-padding, 28px) 22px 60px;
+  text-align: center;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0;
+  z-index: -2;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--sage-card-overlay, #102338);
+  opacity: var(--sage-card-overlay-opacity, 0.65);
+  z-index: -1;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-content {
+  position: relative;
+  padding-top: 12px;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-logo {
+  display: block;
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  margin: 0 auto 18px;
+  max-width: 100%;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-symbol {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 18px;
+  color: var(--sage-sb-title, #fff);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero h3 {
+  font:
+    500 clamp(21px, 3vw, 30px) / 1.25 Georgia,
+    'Times New Roman',
+    serif;
+  text-transform: none;
+  letter-spacing: 0.025em;
+  color: var(--sage-sb-title, #fff) !important;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero .sage-drawer-subtitle {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  font-family: inherit;
+  color: var(--sage-card-subtitle, #dbeafe) !important;
+  margin: 0 0 14px;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero .sage-drawer-description {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sage-sb-text, #dbeafe) !important;
+  margin: 14px 0 0;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  color: var(--sage-card-divider, #a8c6e8);
+  margin: 8px auto 0;
+  max-width: 280px;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-divider > span {
+  height: 1px;
+  flex: 1;
+  background: currentColor;
+  opacity: 0.6;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-divider .sage-drawer-svg {
+  width: 23px;
+  height: 23px;
+}
+.sage-drawer-cards .sage-drawer-hero .sage-drawer-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  float: none;
+  background: transparent;
+  color: var(--sage-sb-title, #fff) !important;
+  z-index: 3;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-wave {
+  display: block;
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 42px;
+  color: var(--sage-sb-bg, #edf2f7);
+  pointer-events: none;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sage-card-gap, 12px);
+  padding: 18px 16px 24px;
+  flex: none;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: 28px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: var(--sage-card-padding, 18px);
+  border: 0;
+  border-radius: var(--sage-card-radius, 18px);
+  background: var(--sage-card-bg, #fff);
+  box-shadow: var(--sage-card-shadow, 0 5px 20px rgba(15, 35, 58, 0.08));
+  text-decoration: none !important;
+  color: var(--sage-sb-link, #132235) !important;
+  overflow: hidden;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--sage-card-accent, #0ea5e9);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card:hover,
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card:focus-visible {
+  background: var(--sage-card-hover-bg, #eff6ff);
+  color: var(--sage-sb-hover, #2563eb) !important;
+  transform: translateY(-1px);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sage-card-icon, #4386b5);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-label {
+  font:
+    600 clamp(17px, 2.6vw, 23px) / 1.3 Georgia,
+    'Times New Roman',
+    serif;
+  overflow-wrap: anywhere;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-arrow {
+  font: 400 34px/1 sans-serif;
+  color: var(--sage-card-arrow, #64748b);
+  text-align: right;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-footer {
+  position: relative;
+  min-height: var(--sage-card-footer-height, 110px);
+  height: var(--sage-card-footer-height, 110px);
+  flex: none;
+  margin-top: auto;
+  overflow: hidden;
+  color: var(--sage-card-footer, #244b73);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-footer .sage-drawer-wave {
+  height: 100%;
+  color: var(--sage-card-footer, #244b73);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-footer-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0;
+}
+.sage-drawer-preview-cards.sage-drawer-editor-preview {
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  border: 1px solid #dbe3ef;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--sage-sb-bg, #edf2f7);
+}
+.sage-drawer-preview-cards .sage-drawer-hero {
+  border-radius: 0 0 45% 7%/0 0 10% 3%;
+}
+.sage-drawer-preview-cards .sage-drawer-preview-wave {
+  position: absolute;
+  inset: 25% -5% -25%;
+  background: currentColor;
+  border-radius: 70% 30% 0 0/35% 15% 0 0;
+  transform: rotate(-5deg);
+}
+@media (max-width: 420px) {
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card {
+    gap: 10px;
+    grid-template-columns: 24px minmax(0, 1fr) 12px;
+  }
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-icon .sage-drawer-svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card {
+    transition: none;
+  }
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card:hover {
+    transform: none;
+  }
+}
+
+/* Card border and editor toggle respect their existing color controls. */
+.sage-drawer-cards .sage-drawer-panel {
+  border: 1px solid var(--sage-sb-border, #dbe3ef);
+}
+.sage-drawer-preview-cards.sage-drawer-editor-preview {
+  position: relative;
+  border-color: var(--sage-sb-border, #dbe3ef);
+}
+.sage-drawer-preview-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 6px;
+  font: 20px/1 sans-serif;
+}

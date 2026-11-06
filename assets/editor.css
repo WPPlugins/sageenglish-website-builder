@@ -1,0 +1,1415 @@
+.sage-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.sage-editor-body{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:20px}.sage-canvas,.sage-properties{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:16px}.sage-block{padding:16px;margin:10px 0;border:1px dashed #a7aaad;cursor:grab;border-radius:6px}.sage-block.selected{border:2px solid #2271b1;background:#f3f8fd}.sage-block-label{display:flex;justify-content:space-between;font-size:12px;color:#646970}.sage-properties label{display:block;font-weight:600;margin:12px 0}.sage-properties input,.sage-properties textarea{display:block;width:100%;margin-top:8px}.sage-preview-button{display:inline-block;background:#1469a8;color:white;padding:10px 20px;border-radius:5px}@media(max-width:780px){.sage-editor-body{grid-template-columns:1fr}}
+.sage-devices{display:flex;gap:5px;margin-left:auto}.sage-device-tablet{max-width:768px}.sage-device-mobile{max-width:390px}.sage-canvas{min-width:0}.sage-block-render{overflow-wrap:anywhere}.sage-spacer-preview{background:repeating-linear-gradient(45deg,#f3f4f6,#f3f4f6 8px,#e6e8eb 8px,#e6e8eb 16px)}.sage-properties select{display:block;width:100%;margin-top:8px}.sage-properties input[type=color]{height:40px;padding:2px}.sage-properties h4{margin-bottom:0}.sage-properties>button{margin-top:8px}@media(max-width:1100px){.sage-devices{margin-left:0}}
+
+.sage-preview-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.sage-preview-columns:has(>.sage-preview-column:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}.sage-preview-column{border:1px dotted #9ba4ae;padding:10px;min-width:0}.sage-preview-column small{color:#666}.sage-inner-preview{padding:8px 0}.sage-column-controls{border:1px solid #ddd;border-radius:5px;padding:8px;margin:10px 0}.sage-column-controls>button{margin:4px 3px}.sage-inner-control{padding:8px 0;border-top:1px solid #eee}.sage-inner-control input{margin:4px 0}.sage-inner-control button{margin:4px}.sage-block-label{align-items:center;gap:8px}.sage-block-label .button-link-delete{margin-left:auto}@media(max-width:650px){.sage-preview-columns{grid-template-columns:1fr!important}}
+
+.sage-drop-target{outline:3px solid #2271b1!important;background:#e7f5ff!important}.sage-inner-preview{cursor:grab;border:1px dashed transparent}.sage-inner-preview:hover{border-color:#2271b1}.sage-drop-bottom{padding:12px;text-align:center;border:1px dashed #c4ccd4;color:#667085;border-radius:6px;margin-top:10px}.sage-preview-columns{min-height:65px}.sage-device-mobile .sage-preview-columns,.sage-device-tablet .sage-preview-columns{grid-template-columns:1fr!important}
+
+.sage-device-mobile .sage-preview-columns.sage-keep-mobile{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sage-device-mobile .sage-preview-columns.sage-keep-mobile:has(>.sage-preview-column:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+
+.sage-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100100;display:flex;align-items:center;justify-content:center;padding:20px}.sage-modal{background:#fff;border-radius:10px;padding:25px;width:min(550px,95vw);max-height:85vh;overflow:auto;box-shadow:0 15px 60px #0004}.sage-template-row{display:flex;align-items:center;gap:10px;padding:14px 0;border-top:1px solid #ddd}.sage-template-row>div{flex:1}.sage-template-row small{display:block;color:#666;margin-top:5px}
+
+/* 1.0: prevent narrow device preview text overlap, even with theme admin CSS */
+.sage-block-render,.sage-preview-column,.sage-inner-preview{min-width:0;max-width:100%;box-sizing:border-box}
+.sage-block-render h2,.sage-block-render p,.sage-preview-column h2,.sage-preview-column p{line-height:1.3!important;overflow-wrap:break-word;word-break:normal;white-space:normal;max-width:100%;box-sizing:border-box;margin-block:.5em}
+.sage-device-mobile .sage-block-render h2,.sage-device-mobile .sage-preview-column h2{font-size:clamp(18px,6vw,32px)!important;line-height:1.3!important}
+.sage-device-tablet .sage-block-render h2,.sage-device-tablet .sage-preview-column h2{line-height:1.3!important}
+.sage-device-mobile .sage-block{padding:10px}
+.sage-device-mobile .sage-preview-column{padding:8px}
+.sage-device-mobile img,.sage-device-tablet img{max-width:100%;height:auto}
+
+/* 1.1: mouse-driven layout handles */
+.sage-preview-columns{position:relative}
+.sage-column-divider{position:absolute;z-index:5;top:0;bottom:0;left:var(--sage-divider-pos, 50%);width:16px;transform:translateX(-50%);cursor:col-resize;touch-action:none}
+.sage-column-divider:before{content:'⋮';position:absolute;left:3px;top:45%;width:10px;padding:7px 0;text-align:center;background:#2271b1;color:#fff;border-radius:9px;font-size:14px;box-shadow:0 1px 5px #0002}
+.sage-preview-columns>.sage-column-divider{pointer-events:auto}
+.sage-device-mobile .sage-column-divider,.sage-device-tablet .sage-column-divider{display:none}
+.sage-block-label{cursor:grab}.sage-block:active{cursor:grabbing}
+.sage-properties input[type=range]{width:100%}
+
+/* 1.2: image resize handle, limited to editor preview */
+.sage-image-resize-box{position:relative;width:100%;min-width:0;min-height:25px;box-sizing:border-box;}
+.sage-image-resize-box img{display:inline-block;max-width:100%;object-fit:contain;vertical-align:top;pointer-events:none;}
+.sage-image-resize-grip{position:absolute;top:50%;width:16px;height:38px;transform:translate(-50%,-50%);background:#2271b1;border:2px solid white;border-radius:8px;box-shadow:0 1px 5px #0005;cursor:ew-resize;touch-action:none;z-index:6;}
+.sage-image-resize-grip:focus-visible{outline:3px solid #d54e21;outline-offset:2px;}
+
+/* 1.3: alignment controls */
+.sage-alignment-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.sage-alignment-actions .button{flex:1;min-width:85px}.sage-block-render>*{max-width:100%;}
+
+/* 1.4: vertical position and equal-height button alignment */
+.sage-preview-columns.sage-equal-buttons{align-items:stretch!important}
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column{display:flex;flex-direction:column}
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column>.sage-inner-preview:last-child:has(.sage-preview-button){margin-top:auto}
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column>.sage-inner-preview:last-child:has(a){margin-top:auto}
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column>.sage-inner-preview:last-child:has(button){margin-top:auto}
+
+/* 1.4.1: column layout controls placed at the top of the properties panel */
+.sage-layout-quick{border:2px solid #3156f4;background:#eef3ff;border-radius:9px;padding:14px;margin:12px 0 18px;box-sizing:border-box;}
+.sage-layout-quick h3{margin:0 0 8px;font-size:16px;line-height:1.4;}
+.sage-layout-quick label{display:block;margin:14px 0 8px;font-weight:600;}
+.sage-layout-quick select,.sage-layout-quick input[type=number]{display:block;width:100%;max-width:100%;margin:7px 0 0;}
+.sage-layout-quick .sage-equal-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.sage-layout-quick input[type=checkbox]{width:auto;flex-shrink:0;}
+
+/* 1.4.2 - match the published layout in the editing preview */
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column{display:flex;flex-direction:column;min-height:100%}
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column>.sage-inner-preview:last-of-type:has(.sage-preview-button){margin-top:auto!important}
+
+/* 1.5.0 — controles de espaçamento independentes */
+.sage-spacing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:8px 0 16px}.sage-spacing-grid label{display:flex;flex-direction:column;gap:4px;min-width:0}.sage-spacing-grid input{width:100%;box-sizing:border-box}
+
+/* 1.5.1: button controls inside column inspector */
+.sage-inner-control label{font-size:12px;font-weight:500}.sage-inner-control input[type=color]{height:34px;max-width:100px}.sage-preview-button{box-sizing:border-box}
+
+/* v1.5.2: pontos de inserção visíveis para Drag & Drop. */
+.sage-inner-preview,.sage-block{position:relative;}
+.sage-drop-before{box-shadow:inset 0 4px 0 #2271b1!important;background:#eef7ff!important;}
+.sage-drop-after{box-shadow:inset 0 -4px 0 #2271b1!important;background:#eef7ff!important;}
+.sage-being-dragged{opacity:.5;}
+.sage-preview-column{min-height:95px;}
+.sage-inner-preview:active{cursor:grabbing;}
+
+#sage-drag-status{margin:10px 0;padding:10px 14px;border-left:4px solid #2271b1;background:#eef6ff;color:#153b5a;font-weight:600;}
+
+/* 1.5.4 — controle de proporção das colunas */
+.sage-column-divider{outline-offset:4px}
+.sage-column-divider:focus-visible{outline:3px solid #135e96}
+.sage-column-divider-label{display:none;position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#135e96;color:white;border-radius:5px;padding:5px 8px;white-space:nowrap;font-weight:700;font-size:12px;pointer-events:none}
+.sage-column-divider:hover .sage-column-divider-label,.sage-column-divider:focus .sage-column-divider-label,.sage-column-divider.sage-resizing .sage-column-divider-label{display:block}
+.sage-column-divider.sage-resizing:before{background:#135e96}
+
+/* Sage 1.5.7 — in-place editing of heading and paragraph content. */
+.sage-inline-field{display:block;width:100%;max-width:100%;min-height:42px;box-sizing:border-box;padding:9px 10px;border:2px solid #2271b1;border-radius:5px;background:#fff;color:#17212b;font:inherit;line-height:1.5;cursor:text;resize:vertical}
+.sage-inner-preview[ data-sage-editing="1" ]{cursor:text;border-color:#2271b1}
+
+/* Sage 1.5.8: Inline label editing also works for buttons. */
+.sage-block-render[data-sage-editing="1"] .sage-inline-field,.sage-inner-preview[data-sage-editing="1"] .sage-inline-field{width:100%;max-width:100%;min-height:38px;box-sizing:border-box;}
+
+.sage-preview-media{width:100%;max-width:100%;min-width:0;padding:8px 0}.sage-preview-media iframe,.sage-preview-media audio,.sage-preview-media video{max-width:100%;vertical-align:middle}
+
+/* Sage 1.6.6: painel de elementos inspirado no fluxo de construtores visuais */
+.sage-editor-body{display:grid;grid-template-columns:244px minmax(0,1fr) 310px;gap:14px;align-items:start}
+.sage-element-palette{background:#fff;border:1px solid #dcdcde;border-radius:9px;position:sticky;top:40px;max-height:calc(100vh - 75px);overflow:auto;min-width:0;box-shadow:0 2px 7px #0000000a}
+.sage-palette-header{padding:17px 15px 10px;background:#f6f7fa;border-bottom:1px solid #e4e6eb}
+.sage-palette-header strong{font-size:14px;color:#192c47}
+.sage-palette-header p{font-size:12px;color:#59687a;margin:7px 0 0;line-height:1.4}
+.sage-palette-search{display:block;margin:12px;width:calc(100% - 24px);padding:7px 9px;border:1px solid #c5cad3;border-radius:5px;box-sizing:border-box}
+.sage-palette-groups{padding:0 12px 15px}
+.sage-palette-group h4{font-size:11px;text-transform:uppercase;letter-spacing:.65px;color:#687389;margin:16px 0 8px}
+.sage-palette-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.sage-palette-tile{min-width:0;min-height:76px;background:#fff;border:1px solid #dce0e6;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;color:#3b485b;padding:7px 3px;font-size:11px;text-align:center;line-height:1.25}
+.sage-palette-tile:hover,.sage-palette-tile:focus-visible{border-color:#2271b1;background:#edf6ff;outline:0;box-shadow:0 0 0 1px #2271b1}
+.sage-palette-icon{font-size:22px;line-height:1.3;color:#2271b1;font-weight:700}
+.sage-palette-tile[hidden],.sage-palette-group[hidden]{display:none!important}
+.sage-toolbar{background:#fff;border:1px solid #e0e3e8;border-radius:8px;padding:10px;gap:6px}
+.sage-toolbar>.button{font-size:12px}
+.sage-canvas{min-height:480px;background:#fdfefe}.sage-canvas>h3{margin-top:0;font-size:15px}
+.sage-properties{position:sticky;top:40px;max-height:calc(100vh - 75px);overflow-y:auto;box-sizing:border-box}
+@media(max-width:1350px){.sage-editor-body{grid-template-columns:205px minmax(0,1fr) 275px}}
+@media(max-width:1050px){.sage-editor-body{grid-template-columns:205px minmax(0,1fr)}.sage-properties{grid-column:1 / -1;position:static;max-height:none}}
+@media(max-width:760px){.sage-editor-body{grid-template-columns:1fr}.sage-element-palette,.sage-properties{position:static;max-height:none}.sage-palette-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Sage 1.6.7: Elementor-style single switching left sidebar */
+.sage-editor-body{grid-template-columns:300px minmax(0,1fr)!important;align-items:start}
+.sage-sidebar{background:#fff;border:1px solid #dcdcde;border-radius:9px;position:sticky;top:40px;max-height:calc(100vh - 75px);overflow-y:auto;min-width:0;box-shadow:0 2px 7px #0000000a}
+.sage-sidebar .sage-element-palette,.sage-sidebar .sage-properties{position:static;max-height:none;overflow:visible;box-shadow:none;border:0;border-radius:0;min-width:0}
+.sage-sidebar.is-browsing .sage-properties,.sage-sidebar.is-editing .sage-element-palette{display:none}
+.sage-sidebar .sage-palette-header{padding:20px 16px 12px}
+.sage-sidebar .sage-palette-tile{min-height:86px;font-size:12px}
+.sage-sidebar .sage-properties{padding:18px}
+.sage-back-to-elements{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e0e4ed;background:#f6f8fc;color:#145eaa;padding:11px 12px;font-weight:600;cursor:pointer;border-radius:5px;margin-bottom:15px}
+.sage-back-to-elements:hover,.sage-back-to-elements:focus-visible{background:#eaf3ff;outline:2px solid #2271b1}
+.sage-selected-name{color:#596578;font-weight:600;margin:0 0 16px}
+.sage-canvas{min-width:0;min-height:520px}
+@media(max-width:1050px){.sage-editor-body{grid-template-columns:255px minmax(0,1fr)!important}.sage-sidebar{position:static;max-height:none}}
+@media(max-width:760px){.sage-editor-body{grid-template-columns:1fr!important}.sage-sidebar{position:static;max-height:none}.sage-palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Sage 1.6.8 — inspector tab navigation */
+.sage-inspector-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:10px 0 15px;border-bottom:1px solid #dcdcde}
+.sage-inspector-tab{font:inherit;font-size:12px;font-weight:600;cursor:pointer;border:0;border-bottom:3px solid transparent;background:#f6f7f9;color:#526278;padding:11px 2px;min-width:0}
+.sage-inspector-tab[aria-selected="true"]{background:#eef5ff;color:#135e96;border-bottom-color:#2271b1}
+.sage-inspector-tab:focus-visible{outline:2px solid #2271b1;outline-offset:-2px}
+.sage-inspector-pane[hidden]{display:none!important}
+.sage-inspector-pane>label,.sage-inspector-pane>h4{margin-top:14px}
+
+/* Sage 1.6.9 — inspector refinements, preserving control behaviors */
+.sage-sidebar .sage-properties{padding:16px}
+.sage-inspector-tabs{gap:0;margin:14px 0 16px;background:#f6f8fc;border:1px solid #d8dee9;border-radius:7px 7px 0 0;overflow:hidden}
+.sage-inspector-tab{background:transparent;padding:12px 3px;line-height:1.3;font-size:12px;border-right:1px solid #e2e7ef}
+.sage-inspector-tab:last-child{border-right:0}
+.sage-inspector-tab:hover{background:#ebf3ff}
+.sage-inspector-tab[aria-selected="true"]{background:#fff;color:#145eaa;border-bottom-color:#2271b1}
+.sage-inspector-pane{min-width:0}
+.sage-inspector-pane>label{display:block;margin:12px 0 16px;line-height:1.5}
+.sage-inspector-pane>label input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),.sage-inspector-pane>label textarea,.sage-inspector-pane>label select{box-sizing:border-box;max-width:100%;width:100%;margin-top:7px}
+.sage-inspector-pane .description{line-height:1.55;color:#596578}
+.sage-inspector-pane>h4{padding-top:10px;margin:16px 0 9px;border-top:1px solid #e8ebef}
+
+/* Sage 1.7.0 language switch - admin UI only. */
+.sage-language-switch{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:8px 0 15px;background:#fff;border:1px solid #dcdcde;border-radius:6px;max-width:500px}
+.sage-language-switch select{min-width:168px}
+.sage-language-switch .description{margin:0;font-size:12px;color:#646970}
+
+/* Sage 1.7.2 — framed, scrollable responsive canvas; no saved-layout changes. */
+.sage-preview-stage{min-width:0;width:100%;background:#edf1f6;border:1px solid #dce3ec;border-radius:12px;padding:14px 10px 24px;box-sizing:border-box;}
+.sage-viewport-caption{display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap;color:#526176;font-size:12px;margin:0 0 12px;text-align:center;}
+.sage-viewport-caption strong{color:#1f3249;font-size:13px;}
+.sage-preview-viewport{max-width:100%;overflow-x:auto;overflow-y:visible;text-align:center;padding:0 4px 12px;box-sizing:border-box;}
+.sage-preview-viewport>.sage-canvas{display:block;text-align:left;margin:0 auto;box-sizing:border-box;width:100%;max-width:100%;background:white;box-shadow:0 9px 25px rgba(16,32,54,.1);border:1px solid #dce1e9;border-radius:9px;transition:width .16s ease,max-width .16s ease;}
+.sage-preview-stage[data-sage-device="tablet"] .sage-canvas{width:768px;max-width:none;}
+.sage-preview-stage[data-sage-device="mobile"] .sage-canvas{width:390px;max-width:none;}
+.sage-preview-stage[data-sage-device="desktop"] .sage-canvas{width:100%;max-width:100%;}
+.sage-devices{gap:4px;align-items:center;}
+.sage-device-toggle{min-width:85px;white-space:nowrap;}
+.sage-device-toggle[aria-pressed="true"]{box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.sage-device-toggle:focus-visible{outline:2px solid #135e96;outline-offset:2px}
+@media(max-width:760px){.sage-preview-stage{padding:10px 4px}.sage-device-toggle{min-width:auto}}
+
+.sage-palette-no-results{margin:12px;padding:12px;border:1px dashed #c5cad3;border-radius:6px;color:#59677c;background:#f8fafc;font-size:12px}
+.sage-palette-no-results[hidden]{display:none!important}
+
+/* 1.7.4.10: Accessible clear-search control, presentation only. */
+.sage-palette-search-wrap{position:relative;}
+.sage-palette-search-wrap .sage-palette-search{padding-right:35px;}
+.sage-palette-clear{position:absolute;right:16px;top:50%;transform:translateY(-50%);width:25px;height:25px;border:0;border-radius:4px;background:#eef2f7;color:#304d70;font-size:20px;cursor:pointer;line-height:1;}
+.sage-palette-clear:hover,.sage-palette-clear:focus-visible{background:#dbeafd;outline:2px solid #2271b1;}
+.sage-palette-clear[hidden]{display:none!important;}
+
+/* 1.7.4.11: Hide native clear icon to avoid two X controls beside our accessible clear button. */
+.sage-palette-search-wrap input[type="search"]::-webkit-search-cancel-button,
+.sage-palette-search-wrap input[type="search"]::-webkit-search-decoration{
+  -webkit-appearance:none;appearance:none;display:none;
+}
+
+
+/* Sage 1.7.4.12: clear focus indicators for keyboard navigation; UI-only. */
+.sage-palette-search:focus-visible{border-color:#135e96;outline:2px solid #135e96;outline-offset:2px;box-shadow:0 0 0 3px rgba(19,94,150,.12)}
+.sage-palette-tile:focus-visible{outline:3px solid #135e96;outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.sage-palette-clear:focus-visible{outline:3px solid #135e96;outline-offset:2px}
+.sage-device-toggle:focus-visible,.sage-inspector-tab:focus-visible,.sage-back-to-elements:focus-visible{outline:3px solid #135e96;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sage-preview-viewport>.sage-canvas{transition:none}}
+
+/* Sage 1.7.4.13: visible keyboard/click focus for search and palette; presentation only. */
+.sage-palette-search-wrap:focus-within{border-radius:6px;box-shadow:0 0 0 3px rgba(19,94,150,.20)}
+.sage-palette-search:focus,.sage-palette-clear:focus,.sage-palette-tile:focus,
+.sage-inspector-tab:focus,.sage-back-to-elements:focus,.sage-device-toggle:focus{
+  outline:3px solid #0b63ce !important;outline-offset:2px !important;
+  box-shadow:0 0 0 5px rgba(11,99,206,.18) !important;
+}
+.sage-palette-tile:focus{background:#e8f3ff;border-color:#0b63ce}
+
+/* Sage 1.7.4.14 — clearer block selection and hover, visual only. */
+.sage-canvas .sage-block{transition:border-color .12s ease,background-color .12s ease,box-shadow .12s ease;}
+.sage-canvas .sage-block:hover:not(.selected){border-color:#579bd1;background-color:#f8fbff;}
+.sage-canvas .sage-block.selected{border:2px solid #1769aa;background-color:#eef6ff;box-shadow:0 0 0 2px rgba(23,105,170,.12);}
+.sage-canvas .sage-block:focus-visible{outline:3px solid #0b63ce;outline-offset:3px;}
+@media (prefers-reduced-motion:reduce){.sage-canvas .sage-block{transition:none;}}
+
+/* Sage 1.7.4.15 — selected block left marker, presentation only. */
+.sage-canvas .sage-block.selected{position:relative;border-left:5px solid #1769aa;padding-left:calc(12px - 3px);}
+.sage-canvas .sage-block:hover:not(.selected){box-shadow:0 2px 8px rgba(23,105,170,.08);}
+@media (forced-colors:active){.sage-canvas .sage-block.selected{outline:2px solid Highlight;}}
+
+/* Sage 1.7.4.16 — selected block label clarity (visual only). */
+.sage-canvas .sage-block.selected .sage-block-label{color:#135e96;font-weight:700;}
+.sage-canvas .sage-block.selected .sage-block-label::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#1769aa;align-self:center;margin-right:3px;flex:0 0 6px;}
+@media(forced-colors:active){.sage-canvas .sage-block.selected .sage-block-label::before{background:Highlight;}}
+
+
+/* Sage 1.7.4.17 — clearer block actions in narrow responsive previews; CSS only. */
+.sage-canvas .sage-block-label{flex-wrap:wrap;row-gap:6px;min-width:0;}
+.sage-canvas .sage-block-label .button,
+.sage-canvas .sage-block-label .button-link-delete{flex-shrink:0;}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label{
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button-link-delete{
+  margin-left:auto;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block{
+  overflow-wrap:anywhere;
+}
+@media(forced-colors:active){
+  .sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button:focus-visible{outline:2px solid Highlight;}
+}
+
+/* Sage 1.7.4.18 — mobile preview action tap targets, UI only. */
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button,
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button-link-delete {
+  min-height:32px;min-width:32px;box-sizing:border-box;
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:4px 9px;line-height:1.25;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label{row-gap:8px;}
+@media (forced-colors:active){
+  .sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button,
+  .sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button-link-delete{border:1px solid ButtonText;}
+}
+
+/* Sage 1.7.4.19 — more comfortable touch targets in Mobile preview; UI-only. */
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button,
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label .button-link-delete {
+  min-height:40px;min-width:40px;padding:8px 11px;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-label {
+  column-gap:10px;row-gap:8px;
+}
+
+/* Sage 1.7.4.20 — wrapping of long text in device previews; CSS only. */
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render,
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render,
+.sage-preview-stage[data-sage-device="mobile"] .sage-inner-preview,
+.sage-preview-stage[data-sage-device="tablet"] .sage-inner-preview {
+  min-width:0; max-width:100%; overflow-wrap:anywhere; word-break:normal;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render pre,
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render pre {
+  white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render img,
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render img,
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render iframe,
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render iframe {
+  max-width:100%; box-sizing:border-box;
+}
+
+/* Sage 1.7.4.21 — keep wide embedded content within responsive device previews.
+   Presentation only: never alter block markup or saved values. */
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render,
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render {
+  min-width:0;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render :is(table, video, audio, canvas, svg, embed, object),
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render :is(table, video, audio, canvas, svg, embed, object) {
+  max-width:100%; box-sizing:border-box;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render :is(code, samp, kbd),
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render :is(code, samp, kbd) {
+  overflow-wrap:anywhere;
+}
+.sage-preview-stage[data-sage-device="mobile"] .sage-block-render :is(pre, table),
+.sage-preview-stage[data-sage-device="tablet"] .sage-block-render :is(pre, table) {
+  display:block; max-width:100%; overflow-x:auto;
+}
+
+/* Sage 1.7.4.22 — clearer drag destination, visual-only. */
+.sage-canvas .sage-drop-bottom {
+  transition:background-color .12s ease,border-color .12s ease,box-shadow .12s ease;
+}
+.sage-canvas .sage-drop-bottom:hover {
+  background-color:#f0f7ff; border-color:#2271b1; color:#135e96;
+  box-shadow:inset 0 0 0 1px rgba(34,113,177,.17);
+}
+.sage-canvas .sage-drop-bottom.sage-drop-target {
+  background-color:#e7f5ff!important; border-color:#2271b1!important;
+  box-shadow:inset 0 0 0 2px #2271b1;
+}
+@media (prefers-reduced-motion:reduce){.sage-canvas .sage-drop-bottom{transition:none;}}
+@media (forced-colors:active){.sage-canvas .sage-drop-bottom:hover{outline:2px solid Highlight;}}
+
+/* Sage 1.7.4.23 — clearer insertion position while dragging blocks.
+   Visual-only: the existing drag/drop logic and persisted layout are unchanged. */
+.sage-canvas .sage-block.sage-drop-before {
+  box-shadow:inset 0 5px 0 #2271b1, 0 0 0 1px rgba(34,113,177,.22)!important;
+  background-color:#eef7ff!important;
+}
+.sage-canvas .sage-block.sage-drop-after {
+  box-shadow:inset 0 -5px 0 #2271b1, 0 0 0 1px rgba(34,113,177,.22)!important;
+  background-color:#eef7ff!important;
+}
+@media (forced-colors:active) {
+  .sage-canvas .sage-block.sage-drop-before,
+  .sage-canvas .sage-block.sage-drop-after { outline:2px solid Highlight; }
+}
+
+/* Sage 1.7.4.24 — insertion guides with high visual contrast.
+   CSS only; drag/drop order and saved JSON are unchanged. */
+.sage-canvas .sage-block.sage-drop-before,
+.sage-canvas .sage-block.sage-drop-after {
+  position:relative;
+  overflow:visible;
+  background:#f1f8ff!important;
+  outline:2px solid rgba(34,113,177,.4);
+  outline-offset:0;
+}
+.sage-canvas .sage-block.sage-drop-before {
+  border-top:5px solid #1267ad!important;
+  box-shadow:0 -3px 0 #74bcff,0 2px 9px rgba(18,103,173,.16)!important;
+}
+.sage-canvas .sage-block.sage-drop-after {
+  border-bottom:5px solid #1267ad!important;
+  box-shadow:0 3px 0 #74bcff,0 2px 9px rgba(18,103,173,.16)!important;
+}
+.sage-canvas .sage-block.sage-drop-before::before,
+.sage-canvas .sage-block.sage-drop-after::after {
+  content:"";
+  position:absolute;
+  left:-9px;
+  width:13px;
+  height:13px;
+  border-radius:50%;
+  background:#1267ad;
+  border:2px solid #fff;
+  box-shadow:0 0 0 1px #1267ad;
+  pointer-events:none;
+  z-index:3;
+}
+.sage-canvas .sage-block.sage-drop-before::before{top:-10px;}
+.sage-canvas .sage-block.sage-drop-after::after{bottom:-10px;}
+@media (forced-colors:active) {
+  .sage-canvas .sage-block.sage-drop-before,
+  .sage-canvas .sage-block.sage-drop-after { outline:3px solid Highlight; }
+}
+
+/* Sage 1.7.4.25 — make the dragged block easy to identify.
+   Presentation-only: no changes to the drag/drop code or layout data. */
+.sage-canvas .sage-block.sage-being-dragged,
+.sage-canvas .sage-inner-preview.sage-being-dragged {
+  opacity:.68;
+  outline:2px dashed #2271b1;
+  outline-offset:2px;
+  background-color:#eef7ff;
+}
+.sage-canvas .sage-block.sage-being-dragged .sage-block-label {
+  color:#135e96;
+  font-weight:700;
+}
+@media (forced-colors:active) {
+  .sage-canvas .sage-block.sage-being-dragged,
+  .sage-canvas .sage-inner-preview.sage-being-dragged {
+    outline:2px dashed Highlight;
+  }
+}
+
+/* Sage 1.7.4.26 — clearer grab affordance, CSS-only.
+   The entire block remains draggable; buttons keep their normal pointer behavior. */
+.sage-canvas .sage-block .sage-block-label {
+  border-radius:4px;
+  padding:4px 6px;
+  margin:-4px -6px 4px;
+  transition:background-color .14s ease,color .14s ease;
+}
+.sage-canvas .sage-block .sage-block-label:hover {
+  background-color:#eaf3fc;
+  color:#135e96;
+}
+.sage-canvas .sage-block.sage-being-dragged .sage-block-label {
+  background-color:#d9edff;
+  color:#135e96;
+}
+.sage-canvas .sage-block .sage-block-label button { cursor:pointer; }
+@media (prefers-reduced-motion:reduce) {
+  .sage-canvas .sage-block .sage-block-label {transition:none;}
+}
+@media (forced-colors:active) {
+  .sage-canvas .sage-block .sage-block-label:hover {outline:1px solid Highlight;}
+}
+
+/* Sage 1.7.4.27 — visual drag handle affordance only. */
+.sage-canvas .sage-block .sage-block-label:hover {
+  box-shadow:inset 3px 0 0 #2271b1;
+  padding-left:9px;
+}
+.sage-canvas .sage-block.sage-being-dragged .sage-block-label {
+  cursor:grabbing;
+  box-shadow:inset 3px 0 0 #135e96;
+  padding-left:9px;
+}
+.sage-canvas .sage-block .sage-block-label button:hover {
+  box-shadow:none;
+}
+@media (forced-colors:active) {
+  .sage-canvas .sage-block .sage-block-label:hover {border-left:3px solid Highlight;box-shadow:none;}
+}
+
+/* 1.7.5 gallery preview */
+.sage-gallery-editor{width:100%;max-width:100%}.sage-gallery-editor figure{margin:0}.sage-gallery-controls{display:grid;gap:12px;margin-bottom:12px}
+
+/* 1.7.6.0: native, keyboard-accessible FAQ accordion */
+.sage-builder-accordion{display:grid;gap:10px;max-width:100%;min-width:0}
+.sage-builder-accordion details{border:1px solid #d4dee8;border-radius:7px;background:#fff;overflow:hidden}
+.sage-builder-accordion summary{padding:13px 16px;cursor:pointer;font-weight:600;list-style-position:inside}
+.sage-builder-accordion summary:hover{background:#f2f7fd}
+.sage-builder-accordion summary:focus-visible{outline:3px solid #2271b1;outline-offset:-3px}
+.sage-builder-accordion .sage-accordion-answer{padding:12px 16px;border-top:1px solid #d4dee8;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+
+.sage-accordion-controls{display:grid;gap:12px}.sage-accordion-control-item{display:grid;gap:8px;padding:12px;border:1px solid #d4dee8;border-radius:6px}.sage-accordion-control-item label{display:grid;gap:4px}.sage-accordion-control-item input,.sage-accordion-control-item textarea{width:100%;max-width:100%}
+
+/* Tabs widget: radios render functional tabs without client-side JS on public pages. */
+.sage-builder-tabs{min-width:0;max-width:100%}.sage-builder-tabs .sage-tab-radio{position:absolute!important;width:1px;height:1px;opacity:0;pointer-events:none}
+.sage-builder-tabs .sage-tabs-nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid #cbd5e1;margin-bottom:0}
+.sage-builder-tabs .sage-tabs-nav label,.sage-builder-tabs .sage-tabs-nav button{display:inline-block;border:1px solid #d4dee8;border-bottom:0;border-radius:6px 6px 0 0;background:#f4f7fb;color:#173a60;padding:10px 14px;cursor:pointer;font:inherit;line-height:1.4}
+.sage-builder-tabs .sage-tabs-nav label:hover,.sage-builder-tabs .sage-tabs-nav button:hover{background:#e8f2fd}
+.sage-builder-tabs .sage-tab-panel{padding:16px;border:1px solid #d4dee8;border-top:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.sage-builder-tabs .sage-tab-panel:not(:first-child){display:none}
+.sage-builder-tabs .sage-tabs-nav button[aria-selected="true"]{background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs .sage-tabs-panels .sage-tab-panel[hidden]{display:none!important}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(1):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(1):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(1){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(1):checked) .sage-tabs-nav > label:nth-child(1){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(2):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(2):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(2){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(2):checked) .sage-tabs-nav > label:nth-child(2){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(3):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(3):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(3){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(3):checked) .sage-tabs-nav > label:nth-child(3){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(4):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(4):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(4){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(4):checked) .sage-tabs-nav > label:nth-child(4){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(5):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(5):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(5){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(5):checked) .sage-tabs-nav > label:nth-child(5){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(6):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(6):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(6){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(6):checked) .sage-tabs-nav > label:nth-child(6){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(7):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(7):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(7){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(7):checked) .sage-tabs-nav > label:nth-child(7){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(8):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(8):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(8){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(8):checked) .sage-tabs-nav > label:nth-child(8){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(9):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(9):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(9){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(9):checked) .sage-tabs-nav > label:nth-child(9){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(10):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(10):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(10){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(10):checked) .sage-tabs-nav > label:nth-child(10){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(11):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(11):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(11){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(11):checked) .sage-tabs-nav > label:nth-child(11){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(12):checked) .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(12):checked) .sage-tabs-panels > .sage-tab-panel:nth-child(12){display:block}
+.sage-builder-tabs:has(> .sage-tab-radio:nth-child(12):checked) .sage-tabs-nav > label:nth-child(12){background:#e6f1ff;color:#0954a2;border-color:#74abec;font-weight:700}
+.sage-builder-tabs > .sage-tab-radio:nth-child(1):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(1):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(1){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(1):focus-visible ~ .sage-tabs-nav > label:nth-child(1){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(2):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(2):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(2){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(2):focus-visible ~ .sage-tabs-nav > label:nth-child(2){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(3):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(3):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(3){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(3):focus-visible ~ .sage-tabs-nav > label:nth-child(3){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(4):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(4):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(4){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(4):focus-visible ~ .sage-tabs-nav > label:nth-child(4){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(5):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(5):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(5){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(5):focus-visible ~ .sage-tabs-nav > label:nth-child(5){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(6):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(6):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(6){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(6):focus-visible ~ .sage-tabs-nav > label:nth-child(6){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(7):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(7):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(7){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(7):focus-visible ~ .sage-tabs-nav > label:nth-child(7){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(8):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(8):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(8){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(8):focus-visible ~ .sage-tabs-nav > label:nth-child(8){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(9):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(9):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(9){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(9):focus-visible ~ .sage-tabs-nav > label:nth-child(9){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(10):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(10):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(10){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(10):focus-visible ~ .sage-tabs-nav > label:nth-child(10){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(11):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(11):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(11){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(11):focus-visible ~ .sage-tabs-nav > label:nth-child(11){outline:3px solid #2271b1;outline-offset:2px}
+.sage-builder-tabs > .sage-tab-radio:nth-child(12):checked ~ .sage-tabs-panels > .sage-tab-panel{display:none}
+.sage-builder-tabs > .sage-tab-radio:nth-child(12):checked ~ .sage-tabs-panels > .sage-tab-panel:nth-child(12){display:block}
+.sage-builder-tabs > .sage-tab-radio:nth-child(12):focus-visible ~ .sage-tabs-nav > label:nth-child(12){outline:3px solid #2271b1;outline-offset:2px}
+
+/* When a tab is activated in the editor, show its content. */
+.sage-tabs-editor .sage-tabs-panels > .sage-tab-panel:not([hidden]){display:block}
+
+/* 1.7.8.0 — Divider widget */
+.sage-builder-divider{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden}.sage-builder-divider hr{box-sizing:border-box;max-width:100%}.sage-divider-controls{display:grid;gap:12px}.sage-divider-controls label{display:grid;gap:5px}
+
+/* 1.7.9.0: icon box widget */
+.sage-builder-iconbox{display:flex;align-items:flex-start;gap:16px;padding:20px;border:1px solid #dde5ef;border-radius:10px;max-width:100%;min-width:0;box-sizing:border-box;background:#fff}
+.sage-builder-iconbox .sage-iconbox-symbol{flex:0 0 auto;font-size:38px;line-height:1.15;font-weight:700}
+.sage-builder-iconbox .sage-iconbox-content{min-width:0;flex:1}
+.sage-builder-iconbox h3{margin:0 0 8px;font-size:21px;line-height:1.3}
+.sage-builder-iconbox p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.sage-iconbox-controls label{display:block;margin:0 0 14px;font-weight:600}
+.sage-iconbox-controls input,.sage-iconbox-controls textarea,.sage-iconbox-controls select{width:100%;max-width:100%;display:block;margin-top:6px;font-weight:400}
+@media(max-width:480px){.sage-builder-iconbox{gap:10px;padding:12px}.sage-builder-iconbox .sage-iconbox-symbol{font-size:30px}.sage-builder-iconbox h3{font-size:18px}}
+
+/* Counter / Contador */
+.sage-builder-counter{box-sizing:border-box;width:100%;max-width:100%;padding:24px 16px;text-align:center;overflow-wrap:anywhere}
+.sage-counter-value{font-size:clamp(32px,5vw,56px);font-weight:800;line-height:1.15;color:#2563eb;font-variant-numeric:tabular-nums}
+.sage-counter-label{font-size:17px;line-height:1.5;margin-top:8px;color:#334155}
+.sage-counter-controls{display:grid;gap:12px}
+.sage-counter-controls label{display:grid;gap:5px;font-weight:600}
+.sage-counter-controls input{width:100%;max-width:100%;font-weight:400;box-sizing:border-box}
+
+/* CTA / Call to Action */
+.sage-builder-cta{box-sizing:border-box;max-width:100%;padding:28px 24px;text-align:center;border:1px solid #dbeafe;border-radius:12px;background:#f1f7ff;overflow-wrap:anywhere}
+.sage-builder-cta h3{font-size:clamp(22px,3vw,32px);line-height:1.2;margin:0 0 12px;color:#14213d}
+.sage-builder-cta p{font-size:17px;line-height:1.6;margin:0 0 18px;color:#334155}
+.sage-cta-button{display:inline-block!important;box-sizing:border-box;padding:12px 22px;border-radius:7px;background:#2456e8;color:#fff!important;text-decoration:none!important;font-weight:700;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:480px){.sage-builder-cta{padding:20px 14px}}
+
+/* Testimonial / Depoimento */
+.sage-builder-testimonial{box-sizing:border-box;max-width:100%;margin:0;padding:24px;border:1px solid #e1e8f4;border-radius:12px;background:#f8fbff;color:#1e293b;overflow-wrap:anywhere}
+.sage-builder-testimonial .sage-testimonial-stars{color:#df9900;font-size:22px;letter-spacing:3px;margin-bottom:12px}
+.sage-builder-testimonial blockquote{margin:0 0 16px;padding:0;border:0;font-size:clamp(16px,2vw,20px);line-height:1.55;font-style:italic;color:inherit}
+.sage-builder-testimonial figcaption{font-size:14px;color:#475569}.sage-builder-testimonial figcaption strong{color:#182a45}
+@media(max-width:480px){.sage-builder-testimonial{padding:18px 14px}}
+
+/* Progress Bar / Barra de progresso — v1.7.13.0 */
+.sage-builder-progress{box-sizing:border-box;padding:14px 4px;max-width:100%;font-family:inherit;color:#1e293b}
+.sage-progress-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 9px;font-size:15px;line-height:1.4}
+.sage-progress-header strong{font-weight:600}.sage-progress-header span{font-weight:700;white-space:nowrap}
+.sage-progress-track{height:18px;background:#e8edf6;border-radius:100px;overflow:hidden;width:100%}
+.sage-progress-fill{height:100%;border-radius:100px;max-width:100%;transition:width .2s ease}
+@media(prefers-reduced-motion:reduce){.sage-progress-fill{transition:none}}
+
+/* Pricing Table / Tabela de preços — v1.7.14.0 */
+.sage-builder-pricing{box-sizing:border-box;width:100%;max-width:520px;margin:0 auto;padding:26px 24px;text-align:center;border:1px solid #d6e0ec;border-radius:12px;background:#fff;color:#1e293b;overflow-wrap:anywhere}
+.sage-builder-pricing.sage-pricing-featured{border:2px solid #2563eb;box-shadow:0 5px 18px rgba(37,99,235,.12)}
+.sage-builder-pricing h3{margin:0 0 16px;font-size:1.5rem}.sage-pricing-price{font-weight:700;font-size:2.5rem;line-height:1.25}
+.sage-pricing-period{color:#64748b;margin:4px 0 18px}.sage-builder-pricing ul{padding:0;margin:0 0 22px;list-style:none;text-align:left}
+.sage-builder-pricing li{padding:9px 4px;border-bottom:1px solid #e2e8f0}.sage-builder-pricing li:before{content:'✓';color:#198754;margin-right:10px}
+.sage-pricing-button{display:inline-block;max-width:100%;box-sizing:border-box;border-radius:7px;background:#2563eb;color:#fff!important;padding:12px 22px;font-weight:600;text-decoration:none}
+.sage-pricing-button:hover{background:#1d4ed8;color:#fff!important}
+
+/* Icon List / Lista de ícones — v1.7.15.0 */
+.sage-builder-icon-list{list-style:none!important;margin:0;padding:8px 0;max-width:100%;box-sizing:border-box}
+.sage-builder-icon-list li{display:flex;align-items:flex-start;gap:12px;padding:10px 2px;line-height:1.5;border-bottom:1px solid #e7edf5;overflow-wrap:anywhere}
+.sage-builder-icon-list li:last-child{border-bottom:0}
+.sage-icon-list-mark{flex:0 0 22px;font-size:18px;font-weight:700;text-align:center;line-height:1.4}
+
+/* Social Icons / Ícones sociais — v1.7.16.0 */
+.sage-builder-social-icons{padding:12px 4px;max-width:100%;box-sizing:border-box}
+.sage-builder-social-icons h3{font-size:1.2em;margin:0 0 12px;line-height:1.4}
+.sage-social-links{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sage-social-icon{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:10px 14px;box-sizing:border-box;border:2px solid var(--sage-social-color,#2563eb);border-radius:9px;color:var(--sage-social-color,#2563eb)!important;background:transparent;font-size:14px;font-weight:600;text-decoration:none!important;line-height:1.2;transition:background .15s ease,color .15s ease}
+a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-social-color,#2563eb);color:#fff!important;text-decoration:none}
+.sage-social-placeholder{color:#64748b;font-style:italic}
+.sage-social-controls label{display:block;margin:12px 0;font-weight:600}
+.sage-social-controls input{display:block;width:100%;box-sizing:border-box;margin-top:6px}
+
+/* Alert Box / Caixa de aviso — v1.7.17.0 */
+.sage-builder-alert{box-sizing:border-box;max-width:100%;padding:18px 20px;border:1px solid #93c5fd;border-left:5px solid #2563eb;border-radius:9px;background:#eff6ff;color:#1e3a8a;overflow-wrap:anywhere}
+.sage-builder-alert.sage-alert-success{background:#f0fdf4;color:#166534;border-color:#86efac;border-left-color:#16a34a}
+.sage-builder-alert.sage-alert-warning{background:#fffbeb;color:#92400e;border-color:#fcd34d;border-left-color:#d97706}
+.sage-builder-alert.sage-alert-error{background:#fef2f2;color:#991b1b;border-color:#fca5a5;border-left-color:#dc2626}
+.sage-builder-alert .sage-alert-title{display:block;font-size:1.1em;margin:0 0 7px;font-weight:700}
+.sage-builder-alert p{margin:0;line-height:1.55;color:inherit}
+.sage-alert-controls label{display:block;margin:12px 0;font-weight:600}
+.sage-alert-controls input,.sage-alert-controls textarea,.sage-alert-controls select{display:block;width:100%;box-sizing:border-box;margin-top:6px}
+
+/* 1.7.18.0: non-intrusive save-state feedback */
+.sage-save-status{margin:12px 0 18px;padding:10px 14px;border-left:4px solid #16a34a;background:#f0fdf4;color:#14532d;font-weight:600;border-radius:3px}
+.sage-save-status.sage-save-status-dirty{background:#fffbeb;border-left-color:#d97706;color:#92400e}
+
+/* Image positioning — Sage 1.7.18.3 */
+.sage-image-position-controls{border:1px solid #dbe3ed;border-radius:7px;padding:10px;margin:12px 0;display:grid;gap:8px}.sage-image-position-buttons{display:flex;gap:6px;flex-wrap:wrap}.sage-image-position-buttons .button{min-width:38px;font-size:17px}.sage-image-position-controls label{display:block}.sage-image-position-controls input{display:block;width:100%;margin-top:5px}
+
+/* Sage 1.7.19.0 navigation widget */
+.sage-builder-navmenu{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:center;padding:12px 8px;box-sizing:border-box;max-width:100%}.sage-builder-navmenu.sage-nav-left{justify-content:flex-start}.sage-builder-navmenu.sage-nav-right{justify-content:flex-end}.sage-builder-navmenu a,.sage-builder-navmenu .sage-nav-link{color:var(--sage-nav-color,#2563eb);font-weight:600;text-decoration:none;overflow-wrap:anywhere}.sage-builder-navmenu a:hover,.sage-builder-navmenu a:focus{text-decoration:underline}@media(max-width:600px){.sage-builder-navmenu{gap:10px 14px}}
+
+
+/* 1.7.20.1: match published video sizing in the column preview. */
+.sage-preview-columns .sage-preview-video:not(.sage-ratio-auto) iframe,
+.sage-preview-columns .sage-preview-video:not(.sage-ratio-auto) video{display:block;width:100%!important;height:auto!important;aspect-ratio:16/9!important;object-fit:contain;background:#101820;border:0}
+.sage-preview-columns .sage-preview-video.sage-ratio-4-3 iframe,
+.sage-preview-columns .sage-preview-video.sage-ratio-4-3 video{aspect-ratio:4/3!important}
+.sage-preview-columns .sage-preview-video{margin:0 0 12px!important;line-height:0}
+
+/* Sage 1.7.21 grid preview */
+.sage-preview-grid{display:grid;grid-template-columns:repeat(var(--sage-grid-columns,2),minmax(0,1fr));align-items:start}
+.sage-preview-grid .sage-preview-column{min-width:0}
+.sage-device-mobile .sage-preview-grid:not(.sage-keep-mobile){grid-template-columns:1fr!important}
+
+/* Sage 1.7.21.1 — controles das celulas na previa */
+.sage-preview-grid>.sage-preview-column{box-sizing:border-box;padding:var(--sage-grid-cell-padding,0px);display:flex;flex-direction:column;justify-content:var(--sage-grid-cell-align,start)}
+
+/* Sage 1.7.21.2 — non-saving visual inspection dialog */
+.sage-quick-preview-overlay{position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.75);display:flex;justify-content:center;align-items:center;padding:22px;box-sizing:border-box}
+.sage-quick-preview-shell{background:#f3f6fb;width:min(1120px,98vw);max-height:92vh;display:flex;flex-direction:column;border-radius:12px;box-shadow:0 20px 70px rgba(0,0,0,.35);overflow:hidden}
+.sage-quick-preview-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;background:white;border-bottom:1px solid #cbd5e1;font-weight:600}
+.sage-quick-preview-stage{overflow:auto;flex:1;padding:22px;box-sizing:border-box}
+.sage-quick-preview-page{max-width:100%;min-height:150px;background:white;margin:0 auto;padding:30px;box-sizing:border-box;border-radius:8px;box-shadow:0 2px 8px #0001}
+.sage-quick-preview-stage[data-sage-device=tablet] .sage-quick-preview-page{width:min(768px,100%)}
+.sage-quick-preview-stage[data-sage-device=mobile] .sage-quick-preview-page{width:min(390px,100%)}
+.sage-quick-preview-item{margin:0 0 14px;max-width:100%;min-width:0}
+.sage-quick-preview-item .sage-preview-columns{width:100%}
+.sage-quick-preview-overlay .sage-preview-column>small,.sage-quick-preview-overlay .sage-column-divider,.sage-quick-preview-overlay .sage-spacer-preview{display:none!important}
+.sage-quick-preview-overlay .sage-preview-column{border:0!important;min-width:0}
+.sage-quick-preview-overlay .sage-inner-preview{border:0!important;outline:0!important}
+.sage-quick-preview-overlay video,.sage-quick-preview-overlay iframe,.sage-quick-preview-overlay img{max-width:100%}
+@media(max-width:600px){.sage-quick-preview-overlay{padding:6px}.sage-quick-preview-head{font-size:12px}.sage-quick-preview-page{padding:12px}}
+
+/* 1.7.21.3: empty media helpers must not offset populated grid cells.
+ * Blocks remain in layout data and in the cell editing controls. */
+.sage-preview-grid>.sage-preview-column>.sage-grid-empty-media{display:none!important}
+.sage-preview-grid .sage-grid-empty-media-hint{display:block;margin-top:6px;line-height:1.4;font-size:11px;color:#64748b}
+.sage-quick-preview-page .sage-grid-empty-media-hint{display:none}
+
+/* 1.7.23: one to six container columns, including quick preview. */
+.sage-preview-columns.sage-preview-container{grid-template-columns:repeat(var(--sage-container-columns,2),minmax(0,1fr))}
+.sage-device-mobile .sage-preview-container:not(.sage-keep-mobile),.sage-quick-preview-stage[data-sage-device="mobile"] .sage-preview-container:not(.sage-keep-mobile){grid-template-columns:1fr!important}
+.sage-device-mobile .sage-preview-container.sage-keep-mobile,.sage-quick-preview-stage[data-sage-device="mobile"] .sage-preview-container.sage-keep-mobile{grid-template-columns:repeat(var(--sage-container-columns,2),minmax(0,1fr))!important}
+.sage-device-mobile .sage-preview-columns.sage-preview-container.sage-keep-mobile:has(>.sage-preview-column){grid-template-columns:repeat(var(--sage-container-columns,2),minmax(0,1fr))!important}
+
+/* 1.7.24: opt-in flex layout inside container columns. */
+.sage-preview-container.sage-content-flex{align-items:stretch!important}
+.sage-preview-container.sage-content-flex>.sage-preview-column{display:flex;flex-direction:var(--sage-content-direction,column);flex-wrap:wrap;justify-content:var(--sage-content-justify,flex-start);align-items:var(--sage-content-align,stretch);gap:var(--sage-content-gap,12px)}
+.sage-preview-container.sage-content-flex>.sage-preview-column>small{display:none}
+.sage-preview-container.sage-content-flex .sage-inner-preview{min-width:0;max-width:100%;box-sizing:border-box}
+.sage-device-mobile .sage-content-flex>.sage-preview-column,.sage-quick-preview-stage[data-sage-device="mobile"] .sage-content-flex>.sage-preview-column{flex-direction:column}
+
+/* 1.7.25: text formatting toolbar and safe formatted preview. */
+.sage-text-toolbar{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.sage-text-toolbar button{font-size:11px}.sage-inner-control textarea{width:100%;box-sizing:border-box}.sage-rich-text-preview{white-space:pre-wrap;overflow-wrap:anywhere}.sage-rich-text-preview p{margin:0 0 1em}.sage-rich-text-preview ul{list-style:disc;padding-left:24px}.sage-rich-text-preview ol{list-style:decimal;padding-left:24px}
+
+/* Sage 1.7.27: ajustes dos controles do widget Vídeo */
+.sage-video-switch{display:flex!important;align-items:center;gap:9px;margin:8px 0!important}.sage-video-switch input{width:auto!important;margin:0!important}.sage-video-switch span{font-weight:500}
+
+.sage-vpl-edit-item{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0;padding:12px;border:1px solid #cdd6e0;border-radius:8px}.sage-vpl-edit-item strong,.sage-vpl-edit-item input{width:100%}.sage-vpl-preview{padding:14px;background:#f2f7fc;border:1px solid #cdd9e7;border-radius:8px}.sage-vpl-preview-list{max-height:220px;overflow:auto}.sage-vpl-preview-list p{margin:6px 0}
+
+/* 1.7.35: informacao clara no teste de shortcode sem alterar o player publico */
+.sage-shortcode-playback-note{margin:10px 0;padding:9px 11px;border-left:3px solid #2271b1;background:#f0f6fc;line-height:1.45;color:#17324d;font-size:13px}
+.sage-shortcode-test-static{position:relative;opacity:.82;pointer-events:none;user-select:none}
+.sage-shortcode-test-static::after{content:'Prévia visual — reprodução na página salva';display:block;font-size:12px;font-weight:600;margin-top:6px;color:#38536b}
+
+/* 1.7.36: reprodução isolada de shortcode no editor */
+.sage-shortcode-live-frame{display:block;width:100%;height:290px;max-width:100%;border:1px solid #c9d7e4;background:#fff;border-radius:6px;margin:10px 0}
+
+/* Preview of the fixed sidebar widget, without floating editor controls */
+.sage-sidebar-fixed-preview{background:#f8fafc;border:1px solid #dbe3ef;border-radius:9px;padding:20px;box-sizing:border-box;width:100%;}
+.sage-sidebar-fixed-links{display:grid;gap:6px;color:#2563eb;}
+
+/* 1.7.47 editor preview — optional Flexbox container */
+.sage-preview-columns.sage-container-flex{display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:stretch}
+.sage-preview-columns.sage-container-flex>.sage-preview-column{flex:1 1 0;min-width:0}
+.sage-preview-columns.sage-container-flex[style*="--sage-col-first-pct"]>.sage-preview-column:first-child{flex:0 1 var(--sage-col-first-pct,50%)}
+.sage-preview-columns.sage-container-flex[style*="--sage-col-first-pct"]>.sage-preview-column:nth-child(2){flex:0 1 var(--sage-col-second-pct,50%)}
+.sage-device-mobile .sage-preview-columns.sage-container-flex:not(.sage-keep-mobile){flex-direction:column}
+
+/* 1.7.48 — explicit controls to rearrange elements between columns. */
+.sage-canvas .sage-column-item-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 6px;padding:3px 4px;background:#edf5ff;border:1px solid #c7d8ee;border-radius:5px;font:12px/1.3 sans-serif;color:#164779}
+.sage-canvas .sage-column-drag-handle{display:inline-block;cursor:grab;padding:4px 8px;border-radius:4px;font-weight:600;user-select:none}
+.sage-canvas .sage-column-drag-handle:active{cursor:grabbing}
+.sage-canvas .sage-column-item-toolbar select{width:auto;max-width:180px;min-height:26px;line-height:1.2;font-size:12px;padding:1px 20px 1px 5px;margin:0}
+.sage-canvas .sage-preview-column.sage-drop-target{background:rgba(34,113,177,.10);outline:2px dashed #2271b1;outline-offset:-2px}
+
+/* 1.7.49 — accessible up/down ordering controls within columns. */
+.sage-canvas .sage-column-order-button{min-height:26px;padding:3px 8px;border:1px solid #9db9e0;border-radius:4px;background:white;color:#17549b;cursor:pointer;font-size:12px;line-height:1.2}
+.sage-canvas .sage-column-order-button:hover:not(:disabled){background:#deebff}
+.sage-canvas .sage-column-order-button:disabled{opacity:.4;cursor:not-allowed}
+.sage-canvas .sage-column-order-button:focus-visible{outline:2px solid #2271b1;outline-offset:2px}
+
+/* 1.7.52 — custom proportional widths */
+.sage-preview-columns.sage-custom-widths>.sage-preview-column{min-width:0}
+
+.sage-device-mobile .sage-preview-columns.sage-container-flex.sage-custom-widths:not(.sage-keep-mobile)>.sage-preview-column{flex:0 1 auto!important}
+
+/* 1.7.53: draggable boundaries between any adjacent columns */
+.sage-preview-columns.sage-preview-container{position:relative}
+.sage-column-divider-pair{top:0;bottom:0;left:50%;z-index:9}
+.sage-column-divider-pair:before{top:45%}
+
+/* Individual column text/link colors: opt-in only; saved layouts without colors are unchanged. */
+/* 1.7.61: inherit column color for unstyled text; explicit widget colors retain priority. */
+.sage-preview-column.sage-column-has-text-color, .sage-builder-column.sage-column-has-text-color {color:var(--sage-col-text-color);}
+.sage-preview-column.sage-column-has-text-color :is(.sage-inner-preview, .sage-builder-text, .sage-responsive-text):not([style*="color:"]),
+.sage-builder-column.sage-column-has-text-color :is(.sage-builder-text, .sage-responsive-text):not([style*="color:"]) {color:var(--sage-col-text-color);}
+.sage-preview-column.sage-column-has-text-color :is(.sage-inner-preview, .sage-builder-text, .sage-responsive-text):not([style*="color:"]) :is(p,h1,h2,h3,h4,h5,h6,li,span):not([style*="color:"]),
+.sage-builder-column.sage-column-has-text-color :is(.sage-builder-text, .sage-responsive-text):not([style*="color:"]) :is(p,h1,h2,h3,h4,h5,h6,li,span):not([style*="color:"]) {color:inherit;}
+.sage-preview-column.sage-column-has-link-color a, .sage-builder-column.sage-column-has-link-color a {color:var(--sage-col-link-color);}
+
+
+/* v1.7.61: Color reset controls fit narrow sidebar without clipping. */
+.sage-column-color-reset { display:block; width:100%; max-width:100%; box-sizing:border-box; height:auto; min-height:34px; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.35; padding:6px 8px; margin:6px 0 12px; }
+
+
+/* Sage 1.7.64: efeitos opcionais por coluna, sem mudança no estado normal. */
+.sage-builder-page .sage-builder-column[class*="sage-column-hover-"],
+.sage-preview-column[class*="sage-column-hover-"]{transition:transform .24s ease,box-shadow .24s ease;transform-origin:center center;}
+@media (hover:hover) and (pointer:fine){
+ .sage-builder-page .sage-column-hover-lift:hover,.sage-preview-column.sage-column-hover-lift:hover{transform:translateY(-6px);}
+ .sage-builder-page .sage-column-hover-shadow:hover,.sage-preview-column.sage-column-hover-shadow:hover{box-shadow:0 14px 34px rgba(0,0,0,.25)!important;}
+ .sage-builder-page .sage-column-hover-scale:hover,.sage-preview-column.sage-column-hover-scale:hover{transform:scale(1.025);}
+}
+@media (prefers-reduced-motion:reduce){.sage-builder-page .sage-builder-column[class*="sage-column-hover-"],.sage-preview-column[class*="sage-column-hover-"]{transition:none!important;}}
+
+/* 1.7.86 — vertical navigation option; existing menus remain horizontal. */
+.sage-builder-navmenu.sage-nav-vertical{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:12px;}
+.sage-builder-navmenu.sage-nav-vertical.sage-nav-center{align-items:center;}
+.sage-builder-navmenu.sage-nav-vertical.sage-nav-right{align-items:flex-end;}
+
+/* 1.7.88 Submenus acessíveis, hover em desktop e clique/toque via details. */
+.sage-builder-navmenu{overflow:visible}
+.sage-builder-navmenu .sage-nav-item{position:relative;min-width:0}
+.sage-builder-navmenu .sage-nav-item summary{cursor:pointer;list-style:none;color:var(--sage-nav-color,#2563eb);font-weight:600;overflow-wrap:anywhere}
+.sage-builder-navmenu .sage-nav-item summary::-webkit-details-marker{display:none}
+.sage-builder-navmenu .sage-nav-submenu{display:none;position:absolute;top:100%;left:0;z-index:100;min-width:175px;max-width:min(90vw,320px);background:#fff;border:1px solid #dde3eb;border-radius:8px;padding:8px;box-shadow:0 8px 22px rgba(0,0,0,.13);flex-direction:column;gap:3px;text-align:left}
+.sage-builder-navmenu .sage-nav-submenu a,.sage-builder-navmenu .sage-nav-submenu .sage-nav-link{display:block;padding:8px 10px;color:var(--sage-nav-color,#2563eb);text-decoration:none}
+.sage-builder-navmenu .sage-nav-has-children[open]>.sage-nav-submenu{display:flex}
+@media(hover:hover){.sage-builder-navmenu.sage-nav-trigger-hover .sage-nav-has-children:hover>.sage-nav-submenu{display:flex}}
+.sage-builder-navmenu.sage-nav-vertical .sage-nav-submenu{left:100%;top:0}
+@media(max-width:700px){.sage-builder-navmenu .sage-nav-submenu,.sage-builder-navmenu.sage-nav-vertical .sage-nav-submenu{position:static;min-width:0;max-width:100%;box-shadow:none;margin-top:5px}}
+
+/* 1.7.92: optional submenu width, leaving legacy styles unchanged. */
+.sage-builder-navmenu .sage-nav-submenu{width:var(--sage-submenu-width,auto);box-sizing:border-box}
+.sage-builder-navmenu .sage-nav-submenu a,.sage-builder-navmenu .sage-nav-submenu .sage-nav-link{overflow-wrap:break-word}
+@media(max-width:700px){.sage-builder-navmenu .sage-nav-submenu{width:min(100%,var(--sage-submenu-width,100%))}}
+
+/* 1.7.93: submenu-specific palette, without altering top-level links. */
+.sage-builder-navmenu .sage-nav-submenu{background:var(--sage-submenu-bg,#ffffff)}
+.sage-builder-navmenu .sage-nav-submenu a,
+.sage-builder-navmenu .sage-nav-submenu .sage-nav-link{color:var(--sage-submenu-text,#2563eb)}
+.sage-builder-navmenu .sage-nav-submenu a:hover,
+.sage-builder-navmenu .sage-nav-submenu a:focus-visible,
+.sage-builder-navmenu .sage-nav-submenu .sage-nav-link:hover{background:var(--sage-submenu-hover,#eff6ff);border-radius:5px}
+
+/* 1.7.94: customizable submenu border and radius. */
+.sage-builder-navmenu .sage-nav-submenu{border:var(--sage-submenu-border-width,0px) solid var(--sage-submenu-border-color,#e2e8f0);border-radius:var(--sage-submenu-radius,8px);}
+
+/* 1.7.95: independent submenu shadow; the soft preset preserves the approved appearance. */
+.sage-builder-navmenu[style*="--sage-submenu-shadow:none"] .sage-nav-submenu{box-shadow:none}
+.sage-builder-navmenu[style*="--sage-submenu-shadow:soft"] .sage-nav-submenu{box-shadow:0 8px 22px rgba(0,0,0,.13)}
+.sage-builder-navmenu[style*="--sage-submenu-shadow:medium"] .sage-nav-submenu{box-shadow:0 12px 30px rgba(0,0,0,.23)}
+.sage-builder-navmenu[style*="--sage-submenu-shadow:strong"] .sage-nav-submenu{box-shadow:0 16px 38px rgba(0,0,0,.34)}
+
+
+/* 1.7.96: animations are applied only when a submenu becomes visible.
+   Keep the previous (immediate) behavior as the default. */
+@keyframes sage-submenu-fade-in { from { opacity:0; } to { opacity:1; } }
+@keyframes sage-submenu-slide-down { from { opacity:0; transform:translateY(-12px); } to { opacity:1; transform:translateY(0); } }
+.sage-builder-navmenu[style*="--sage-submenu-animation:fade"] .sage-nav-has-children[open]>.sage-nav-submenu,
+.sage-builder-navmenu[style*="--sage-submenu-animation:fade"].sage-nav-trigger-hover .sage-nav-has-children:hover>.sage-nav-submenu { animation:sage-submenu-fade-in var(--sage-submenu-animation-duration,250ms) ease-out both; }
+.sage-builder-navmenu[style*="--sage-submenu-animation:slide"] .sage-nav-has-children[open]>.sage-nav-submenu,
+.sage-builder-navmenu[style*="--sage-submenu-animation:slide"].sage-nav-trigger-hover .sage-nav-has-children:hover>.sage-nav-submenu { animation:sage-submenu-slide-down var(--sage-submenu-animation-duration,250ms) ease-out both; }
+@media (prefers-reduced-motion:reduce) {
+ .sage-builder-navmenu .sage-nav-has-children>.sage-nav-submenu {animation:none!important;}
+}
+
+/* 1.7.97: user-configurable inner padding, legacy default 8px. */
+.sage-builder-navmenu .sage-nav-submenu{padding:var(--sage-submenu-padding,8px);}
+
+
+/* 1.7.101: Keep top-level horizontal navigation on one line at desktop widths.
+   Vertical mode and the submenu's own stacked links are intentionally unaffected. */
+@media (min-width:701px) {
+ .sage-builder-navmenu.sage-nav-horizontal {display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px 22px;width:100%;min-width:0;}
+ .sage-builder-navmenu.sage-nav-horizontal > .sage-nav-item {flex:0 0 auto;white-space:nowrap;}
+ .sage-builder-navmenu.sage-nav-horizontal > .sage-nav-item > a,
+ .sage-builder-navmenu.sage-nav-horizontal > .sage-nav-item > summary {white-space:nowrap;overflow-wrap:normal;}
+ .sage-builder-navmenu.sage-nav-horizontal .sage-nav-submenu {white-space:normal;}
+}
+@media (max-width:700px) {
+ .sage-builder-navmenu.sage-nav-horizontal {display:flex;flex-wrap:wrap;flex-direction:row;}
+}
+
+/* 1.7.104: independent hover/focus link text color; defaults to normal text color. */
+.sage-builder-navmenu .sage-nav-submenu a:hover,
+.sage-builder-navmenu .sage-nav-submenu a:focus-visible,
+.sage-builder-navmenu .sage-nav-submenu .sage-nav-link:hover,
+.sage-builder-navmenu .sage-nav-submenu .sage-nav-link:focus-visible {color:var(--sage-submenu-hover-text,var(--sage-submenu-text,#2563eb));}
+
+/* Sage 1.7.111 — borda opcional somente nos itens ativos do menu principal. */
+.sage-builder-navmenu .sage-nav-item > a.sage-nav-active,
+.sage-builder-navmenu .sage-nav-item.sage-nav-active > summary {
+ border:var(--sage-nav-active-border-width,0px) solid var(--sage-nav-active-border-color,#780d45);
+ box-sizing:border-box;
+}
+
+/* Sage 1.7.112 — optional shadow on active top-level item. */
+.sage-builder-navmenu .sage-nav-item > a.sage-nav-active,
+.sage-builder-navmenu .sage-nav-item.sage-nav-active > summary {
+ box-shadow:var(--sage-nav-active-shadow-css,none);
+}
+.sage-builder-navmenu[style*="--sage-nav-active-shadow:soft"] {--sage-nav-active-shadow-css:0 3px 8px rgba(0,0,0,.16);}
+.sage-builder-navmenu[style*="--sage-nav-active-shadow:medium"] {--sage-nav-active-shadow-css:0 6px 16px rgba(0,0,0,.24);}
+.sage-builder-navmenu[style*="--sage-nav-active-shadow:strong"] {--sage-nav-active-shadow-css:0 10px 25px rgba(0,0,0,.34);}
+
+
+/* Sage 1.7.115: optional hover text and chevron color for top-level items only. */
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item > a:not(.sage-nav-active):is(:hover,:focus-visible),
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item:not(.sage-nav-active) > summary:is(:hover,:focus-visible),
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active):hover > summary {
+ color:var(--sage-nav-main-hover-text) !important;
+}
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active):hover > summary *,
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active) > summary:is(:hover,:focus-visible) * {
+ color:inherit !important;
+}
+
+
+/* 1.7.116: Reset the resting color after hovering a parent item.
+   Explicitly scope the hover color to the active pointer/focus state. */
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item:not(.sage-nav-active) > summary:not(:hover):not(:focus-visible),
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item > a:not(.sage-nav-active):not(:hover):not(:focus-visible) {
+ color:var(--sage-nav-color,#2563eb) !important;
+}
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item:not(.sage-nav-active) > summary:not(:hover):not(:focus-visible) *,
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item > a:not(.sage-nav-active):not(:hover):not(:focus-visible) * {
+ color:inherit !important;
+}
+/* Keep trigger readable while the pointer is over its open submenu. */
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active):hover > summary,
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item:not(.sage-nav-active) > summary:is(:hover,:focus-visible),
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item > a:not(.sage-nav-active):is(:hover,:focus-visible) {
+ color:var(--sage-nav-main-hover-text) !important;
+}
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active):hover > summary *,
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item:not(.sage-nav-active) > summary:is(:hover,:focus-visible) * {
+ color:inherit !important;
+}
+
+/* Sage 1.7.117: resting state wins over a stale click/focus state.
+   :focus-visible remains available for keyboard navigation; pointer focus
+   is released by nav-hover.js on mouse exit. */
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active):not(:hover) > summary,
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > .sage-nav-item:not(.sage-nav-active) > a:not(.sage-nav-active):not(:hover):not(:focus-visible) {
+ color:var(--sage-nav-color,#2563eb) !important;
+}
+.sage-builder-navmenu[style*="--sage-nav-main-hover-text"] > details.sage-nav-item:not(.sage-nav-active):not(:hover) > summary > span {
+ color:inherit !important;
+}
+.sage-builder-navmenu[style*="--sage-nav-main-hover-bg"] > details.sage-nav-item:not(.sage-nav-active):not(:hover) > summary {
+ background-color:transparent !important;
+}
+
+/* Sage 1.7.121 — submenu fits its text on desktop, preserving manual pixel width.
+   In narrow viewports, allow lines to wrap instead of overflowing. */
+@media (min-width:701px) {
+ .sage-builder-navmenu .sage-nav-submenu {
+  width:var(--sage-submenu-width,max-content);
+  max-width:min(90vw,420px);
+ }
+}
+@media (max-width:700px) {
+ .sage-builder-navmenu .sage-nav-submenu {
+  width:min(100%,var(--sage-submenu-width,100%));
+  max-width:100%;
+ }
+}
+
+
+/* Sage 1.7.122 — responsive navigation, scoped to the menu only.
+   Desktop styling and normal/hover text colors remain unchanged. */
+@media (min-width:601px) and (max-width:900px) {
+ .sage-builder-navmenu.sage-nav-horizontal {flex-wrap:wrap;row-gap:12px;}
+}
+@media (max-width:600px) {
+ .sage-builder-navmenu.sage-nav-horizontal {
+  display:flex; flex-direction:column; flex-wrap:nowrap;
+  align-items:stretch; justify-content:flex-start;
+  gap:8px; width:100%; padding:10px 8px;
+ }
+ .sage-builder-navmenu.sage-nav-horizontal > .sage-nav-item {
+  display:block; width:100%; max-width:100%; min-width:0; box-sizing:border-box;
+ }
+ .sage-builder-navmenu.sage-nav-horizontal > .sage-nav-item > a,
+ .sage-builder-navmenu.sage-nav-horizontal > .sage-nav-item > summary {
+  display:flex; align-items:center; justify-content:center;
+  box-sizing:border-box; width:100%; min-height:44px;
+  white-space:normal; overflow-wrap:anywhere; text-align:center;
+ }
+ .sage-builder-navmenu.sage-nav-horizontal .sage-nav-submenu,
+ .sage-builder-navmenu.sage-nav-vertical .sage-nav-submenu {
+  position:static; inset:auto; width:100%; max-width:100%; min-width:0;
+  box-sizing:border-box; margin-top:6px; overflow-wrap:anywhere;
+ }
+ .sage-builder-navmenu .sage-nav-submenu > a {min-height:44px; box-sizing:border-box;}
+}
+
+/* 1.7.136: visual-only personal palette preview. */
+.sage-nav-personal-preview{margin:10px 0;padding:10px;border:1px solid #d7dce3;border-radius:8px;background:#fafbfc}
+.sage-nav-personal-preview[hidden]{display:none!important}
+.sage-nav-personal-preview>strong{display:block;margin-bottom:8px;font-size:12px}
+.sage-nav-personal-preview-samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sage-nav-personal-preview-tile{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sage-nav-personal-preview-label{font-size:11px;color:#374151}
+.sage-nav-personal-preview-sample{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:36px;padding:6px;border:1px solid;border-radius:8px;font-size:11px;text-align:center;overflow-wrap:anywhere}
+
+/* 1.7.138 — Códigos de cores para comparação visual de paletas, somente no editor. */
+.sage-nav-personal-preview-codes{display:block;font-size:10px;line-height:1.45;color:#596579;overflow-wrap:anywhere;}
+
+/* 1.7.139: copy buttons for read-only palette previews. */
+.sage-nav-personal-preview > button { margin: 10px 0 4px; }
+
+/* 1.7.141 — Individual background/text color copy actions. */
+.sage-nav-preview-single-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.sage-nav-preview-single-actions .button{font-size:11px;min-height:28px;height:auto;padding:2px 7px;line-height:1.3}
+
+/* 1.7.144 — Ensure suggestion actions never overlap across narrow preview columns. */
+.sage-nav-personal-preview-tile .sage-nav-copy-suggested{
+ display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;
+ height:auto;min-height:30px;white-space:normal;overflow-wrap:anywhere;
+ padding:5px 4px;line-height:1.3;font-size:10px;text-align:center;
+}
+.sage-nav-personal-preview-tile .sage-nav-preview-single-actions{width:100%;min-width:0;}
+.sage-nav-personal-preview-tile .sage-nav-preview-single-actions .button{max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+
+/* 1.7.146 — Persistent visible feedback that fits narrow preview tiles. */
+.sage-nav-personal-preview .sage-nav-copy-confirmed{
+ background:#e8f5ed!important;border-color:#247a48!important;color:#14552e!important;
+ font-weight:600;white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto;min-height:30px;
+}
+
+/* Sage 1.7.154 — Clearer contrast status and suggestions in narrow editor panels. */
+.sage-nav-contrast-summary{box-sizing:border-box;border-radius:8px;padding:9px 10px;line-height:1.5;font-size:12px;overflow-wrap:anywhere}
+.sage-nav-contrast-summary-good{background:#eaf7ee;border:1px solid #b8dfc4}
+.sage-nav-contrast-summary-low{background:#fff4ec;border:1px solid #f0c9b4}
+.sage-nav-personal-preview-tile .sage-nav-contrast-result{border-radius:5px;padding:5px 6px;box-sizing:border-box;line-height:1.5}
+.sage-nav-personal-preview-tile .sage-nav-contrast-good{background:#eaf7ee}
+.sage-nav-personal-preview-tile .sage-nav-contrast-low{background:#fff1e8}
+.sage-nav-personal-preview-tile .sage-nav-contrast-tip{border-left:3px solid #2970b8;padding:5px 0 5px 7px;background:#eef5ff;box-sizing:border-box;line-height:1.5}
+
+/* Sage 1.7.161 — read-only pre-save inspection */
+.sage-preflight-button{margin:0 12px 8px 0!important;vertical-align:middle}
+.sage-preflight-result{display:block;max-width:700px;margin:5px 0 12px;font-size:13px;line-height:1.5}
+.sage-preflight-ok{color:#17663b}.sage-preflight-error{color:#ad2828;font-weight:600}
+
+/* 1.7.186 — indicação visual não bloqueante do comprimento do botão. */
+.sage-button-character-meter{height:7px;width:100%;box-sizing:border-box;background:#e5e7eb;border-radius:999px;overflow:hidden;margin:3px 0 12px;}
+.sage-button-character-meter-fill{height:100%;width:0;background:#16834a;border-radius:999px;transition:width .12s ease;}
+.sage-button-character-meter-over .sage-button-character-meter-fill{background:#bd5b11;}
+
+/* Sage 1.7.224 — prévia das legendas do widget Imagem no editor. */
+.sage-image-resize-box .sage-image-caption {
+  display:block; box-sizing:border-box; max-width:100%; width:100%;
+  margin:8px auto 0; padding:0 8px; text-align:center;
+  white-space:normal; overflow-wrap:anywhere; word-break:break-word;
+  line-height:1.4; color:inherit;
+}
+
+/* 1.7.259: amostra da fonte da legenda no painel do editor. */
+.sage-caption-font-preview{padding:10px 12px;margin:8px 0;border:1px solid #d5dee9;border-radius:7px;background:#f8fafc;color:#243247;font-size:17px;line-height:1.45;overflow-wrap:anywhere;}
+
+/* Sage 1.7.271: foco por teclado visivel no botao de comparacao da legenda. */
+.sage-caption-compare-button:focus-visible {
+  outline: 3px solid #2563eb !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #ffffff !important;
+}
+
+/* 1.7.285 — organiza indicadores da legenda sem alterar dados. */
+.sage-caption-metric-label{font-size:11px!important;font-weight:700!important;letter-spacing:.03em;color:#475569!important;margin:12px 0 3px!important;}
+
+/* 1.7.347 — atalhos visíveis para playlists sem depender da grade de filtros */
+.sage-playlist-direct-access{margin:10px 12px;padding:10px;border:1px solid #b7d4f4;background:#eff6ff;border-radius:7px;display:flex;flex-direction:column;gap:7px}.sage-playlist-direct-access strong{font-size:12px;color:#174a7e}.sage-playlist-direct-button{width:100%;min-height:36px;white-space:normal!important;text-align:center}.sage-playlist-direct-button:focus-visible{outline:2px solid #175cd3;outline-offset:2px}
+
+/* Free Alpha 0.1.20 — narrow WordPress admin screens: constrain editor overflow.
+   Presentation only; does not change saved layouts or device preview dimensions. */
+.sage-editor-body,.sage-editor-body>*{min-width:0;box-sizing:border-box}
+.sage-editor-body .sage-toolbar,.sage-toolbar{min-width:0;max-width:100%;box-sizing:border-box}
+.sage-editor-body .sage-canvas img,.sage-preview-viewport .sage-canvas img{max-width:100%;height:auto}
+.sage-editor-body .sage-canvas iframe,.sage-preview-viewport .sage-canvas iframe{max-width:100%}
+.sage-editor-body .sage-properties input:not([type=checkbox]):not([type=radio]),
+.sage-editor-body .sage-properties select,
+.sage-editor-body .sage-properties textarea{max-width:100%;box-sizing:border-box}
+@media(max-width:480px){
+ .sage-editor-body{gap:10px}
+ .sage-sidebar,.sage-canvas,.sage-properties{min-width:0;max-width:100%;box-sizing:border-box}
+ .sage-toolbar{gap:5px;padding:8px}
+ .sage-toolbar>.button{white-space:normal;min-height:34px}
+ .sage-palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sage-preview-stage{padding:8px 3px 12px}
+ .sage-preview-viewport{padding-inline:2px}
+ .sage-modal-overlay{padding:8px}
+ .sage-modal{width:100%;max-width:100%;box-sizing:border-box;padding:16px;max-height:90vh}
+}
+
+/* Free Alpha 0.1.21 — tablet-width inspector and toolbar layout.
+   Affects only wp-admin Sage editor presentation, not published pages. */
+@media (min-width:761px) and (max-width:960px) {
+  .sage-editor-body {grid-template-columns:minmax(210px,240px) minmax(0,1fr)!important;gap:10px;}
+  .sage-sidebar {min-width:0;max-width:100%;}
+  .sage-sidebar .sage-properties {padding:12px;}
+  .sage-sidebar .sage-palette-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .sage-canvas {min-width:0;padding:12px;}
+  .sage-toolbar {display:flex;flex-wrap:wrap;gap:6px;}
+  .sage-toolbar .sage-devices {margin-left:0;flex-wrap:wrap;}
+}
+@media (max-width:760px) {
+  .sage-editor-body {grid-template-columns:minmax(0,1fr)!important;}
+  .sage-sidebar {width:100%;max-width:100%;position:static;max-height:none;}
+  .sage-canvas {min-width:0;padding:12px;}
+  .sage-toolbar .sage-devices {margin-left:0;flex-wrap:wrap;}
+  .sage-template-row {min-width:0;flex-wrap:wrap;}
+  .sage-template-row>div {min-width:160px;overflow-wrap:anywhere;}
+}
+
+/* Free Alpha 0.1.25 — responsive WordPress-admin dialog controls.
+   Editor only; leaves device-preview canvases and published CSS unchanged. */
+@media (max-width: 960px) {
+  .sage-modal-overlay {box-sizing:border-box;max-width:100vw;overflow-y:auto;align-items:safe center;}
+  .sage-modal {box-sizing:border-box;min-width:0;max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow-x:hidden;overflow-y:auto;}
+  .sage-modal input:not([type=checkbox]):not([type=radio]),
+  .sage-modal select,.sage-modal textarea {box-sizing:border-box;max-width:100%;min-width:0;}
+  .sage-modal .sage-template-row {min-width:0;}
+  .sage-modal .sage-template-row>div {min-width:0;overflow-wrap:anywhere;}
+}
+@media (max-width: 600px) {
+  .sage-modal-overlay {padding:10px;}
+  .sage-modal {width:100%;max-width:100%;padding:14px;max-height:calc(100dvh - 20px);}
+  .sage-modal .sage-template-row {flex-wrap:wrap;gap:8px;}
+  .sage-modal .sage-template-row>div {flex:1 1 100%;}
+  .sage-modal .sage-template-row>.button {white-space:normal;height:auto;min-height:36px;}
+}
+
+
+/* Free Alpha 0.1.25: accessible touch controls and readable narrow inspector.
+   Editor-only: no alteration to published site or stored layouts. */
+@media (max-width: 760px), (pointer: coarse) {
+  .sage-editor-body .sage-toolbar .button,
+  .sage-editor-body .sage-sidebar button,
+  .sage-modal button,
+  .sage-modal .button {
+    min-height: 40px;
+    height: auto;
+    touch-action: manipulation;
+  }
+  .sage-editor-body .sage-properties label,
+  .sage-editor-body .sage-properties p,
+  .sage-modal label {
+    overflow-wrap: anywhere;
+  }
+  .sage-editor-body .sage-properties textarea,
+  .sage-modal textarea {
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+  }
+}
+@media (max-width: 480px) {
+  .sage-editor-body .sage-toolbar {
+    flex-wrap: wrap;
+  }
+  .sage-editor-body .sage-toolbar .button,
+  .sage-modal .button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+
+/* Free Alpha 0.1.25 — fechamento de compatibilidade em telas pequenas.
+   Restrito ao editor; não altera o CSS de páginas publicadas. */
+@media (max-width: 760px) {
+  /* Evita zoom automático ao focar campos no Safari do iPhone. */
+  .sage-sidebar input:not([type="checkbox"]):not([type="radio"]),
+  .sage-sidebar select,
+  .sage-sidebar textarea,
+  .sage-modal input:not([type="checkbox"]):not([type="radio"]),
+  .sage-modal select,
+  .sage-modal textarea {font-size:16px;}
+  /* Campos e abas ficam navegáveis sem extrapolar o painel. */
+  .sage-inspector-tabs {min-width:0;max-width:100%;}
+  .sage-inspector-tab {overflow-wrap:anywhere;min-width:0;}
+  .sage-sidebar .sage-properties,.sage-inspector-pane {min-width:0;max-width:100%;box-sizing:border-box;}
+  .sage-sidebar .sage-properties input,.sage-sidebar .sage-properties select,
+  .sage-sidebar .sage-properties textarea {max-width:100%;box-sizing:border-box;}
+  .sage-toolbar,.sage-devices {max-width:100%;min-width:0;flex-wrap:wrap;}
+}
+/* Em dispositivos que preferem movimento reduzido, não animar controles. */
+@media (prefers-reduced-motion: reduce) {
+  .sage-sidebar *, .sage-modal * {scroll-behavior:auto;transition-duration:0.01ms!important;animation-duration:0.01ms!important;}
+}
+
+/* Alpha 0.1.39: the tablet/mobile layout retains its logical device width;
+   the JS scales the displayed canvas to fit narrow editor columns. */
+.sage-preview-viewport>.sage-canvas{transform-origin:top left;}
+
+/* Alpha 0.1.40: distinguish private preview from the published page. */
+.sage-quick-preview-safety-note{margin:0 0 20px!important;padding:10px 14px!important;background:#e8f3ff!important;border-left:4px solid #2167c9!important;color:#173b68!important;font-size:14px!important;font-weight:600!important;}
+.sage-quick-preview-head{color:#173b68;}
+
+/* Sage 0.4.35 — accessible collapsible left inspector */
+.sage-editor-body{position:relative}
+.sage-editor-body>.sage-sidebar-toggle{grid-column:1/-1;justify-self:start;display:inline-flex;align-items:center;min-height:36px;padding:7px 13px;border:1px solid #b5c6da;background:#f6f9fd;color:#174a7b;border-radius:7px;font-weight:600;cursor:pointer;z-index:2}
+.sage-editor-body>.sage-sidebar-toggle:hover{background:#e7f1ff}
+.sage-editor-body>.sage-sidebar-toggle:focus-visible{outline:3px solid #2271b1;outline-offset:2px}
+.sage-editor-body.sage-sidebar-collapsed{grid-template-columns:minmax(0,1fr)!important}
+.sage-editor-body.sage-sidebar-collapsed>.sage-sidebar{display:none!important}
+.sage-editor-body.sage-sidebar-collapsed>.sage-preview-stage{grid-column:1/-1;min-width:0}
+@media(max-width:1050px){.sage-editor-body.sage-sidebar-collapsed{grid-template-columns:minmax(0,1fr)!important}}
+@media(max-width:760px){.sage-editor-body.sage-sidebar-collapsed{grid-template-columns:minmax(0,1fr)!important}}
+
+/* Free 0.4.36: drawer preview stays inside the editor; never covers its controls. */
+.sage-drawer-editor-preview{padding:16px;border:1px dashed #2563eb;background:#f8fafc;border-radius:8px}.sage-drawer-editor-preview>div{padding:7px 0;border-bottom:1px solid #dbe3ef}
+
+/* 0.4.37: drawer palette mirrors the colors used by the published panel. */
+.sage-drawer-editor-preview .sage-drawer-preview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 8px;
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+.sage-drawer-editor-preview > .sage-drawer-preview-link {
+  color: var(--sage-drawer-preview-link, #d00000);
+}
+.sage-drawer-editor-preview > .sage-drawer-preview-link:hover {
+  color: var(--sage-drawer-preview-hover, #2563eb);
+}
+
+/* Optional card-style drawer. Shared between the public panel and editor preview. */
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.sage-drawer-cards .sage-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--sage-sb-bg, #edf2f7) !important;
+  overflow-x: hidden;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero {
+  position: relative;
+  flex: none;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(140deg, #203d5e, #102338);
+  padding: var(--sage-card-header-padding, 28px) 22px 60px;
+  text-align: center;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0;
+  z-index: -2;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--sage-card-overlay, #102338);
+  opacity: var(--sage-card-overlay-opacity, 0.65);
+  z-index: -1;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-content {
+  position: relative;
+  padding-top: 12px;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-logo {
+  display: block;
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  margin: 0 auto 18px;
+  max-width: 100%;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero-symbol {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 18px;
+  color: var(--sage-sb-title, #fff);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero h3 {
+  font:
+    500 clamp(21px, 3vw, 30px) / 1.25 Georgia,
+    'Times New Roman',
+    serif;
+  text-transform: none;
+  letter-spacing: 0.025em;
+  color: var(--sage-sb-title, #fff) !important;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero .sage-drawer-subtitle {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  font-family: inherit;
+  color: var(--sage-card-subtitle, #dbeafe) !important;
+  margin: 0 0 14px;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-hero .sage-drawer-description {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sage-sb-text, #dbeafe) !important;
+  margin: 14px 0 0;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: center;
+  color: var(--sage-card-divider, #a8c6e8);
+  margin: 8px auto 0;
+  max-width: 280px;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-divider > span {
+  height: 1px;
+  flex: 1;
+  background: currentColor;
+  opacity: 0.6;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-divider .sage-drawer-svg {
+  width: 23px;
+  height: 23px;
+}
+.sage-drawer-cards .sage-drawer-hero .sage-drawer-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  float: none;
+  background: transparent;
+  color: var(--sage-sb-title, #fff) !important;
+  z-index: 3;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-wave {
+  display: block;
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 42px;
+  color: var(--sage-sb-bg, #edf2f7);
+  pointer-events: none;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sage-card-gap, 12px);
+  padding: 18px 16px 24px;
+  flex: none;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: 28px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: var(--sage-card-padding, 18px);
+  border: 0;
+  border-radius: var(--sage-card-radius, 18px);
+  background: var(--sage-card-bg, #fff);
+  box-shadow: var(--sage-card-shadow, 0 5px 20px rgba(15, 35, 58, 0.08));
+  text-decoration: none !important;
+  color: var(--sage-sb-link, #132235) !important;
+  overflow: hidden;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--sage-card-accent, #0ea5e9);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card:hover,
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card:focus-visible {
+  background: var(--sage-card-hover-bg, #eff6ff);
+  color: var(--sage-sb-hover, #2563eb) !important;
+  transform: translateY(-1px);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sage-card-icon, #4386b5);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-label {
+  font:
+    600 clamp(17px, 2.6vw, 23px) / 1.3 Georgia,
+    'Times New Roman',
+    serif;
+  overflow-wrap: anywhere;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-arrow {
+  font: 400 34px/1 sans-serif;
+  color: var(--sage-card-arrow, #64748b);
+  text-align: right;
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-footer {
+  position: relative;
+  min-height: var(--sage-card-footer-height, 110px);
+  height: var(--sage-card-footer-height, 110px);
+  flex: none;
+  margin-top: auto;
+  overflow: hidden;
+  color: var(--sage-card-footer, #244b73);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-footer .sage-drawer-wave {
+  height: 100%;
+  color: var(--sage-card-footer, #244b73);
+}
+:is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-footer-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0;
+}
+.sage-drawer-preview-cards.sage-drawer-editor-preview {
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  border: 1px solid #dbe3ef;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--sage-sb-bg, #edf2f7);
+}
+.sage-drawer-preview-cards .sage-drawer-hero {
+  border-radius: 0 0 45% 7%/0 0 10% 3%;
+}
+.sage-drawer-preview-cards .sage-drawer-preview-wave {
+  position: absolute;
+  inset: 25% -5% -25%;
+  background: currentColor;
+  border-radius: 70% 30% 0 0/35% 15% 0 0;
+  transform: rotate(-5deg);
+}
+@media (max-width: 420px) {
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card {
+    gap: 10px;
+    grid-template-columns: 24px minmax(0, 1fr) 12px;
+  }
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card-icon .sage-drawer-svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card {
+    transition: none;
+  }
+  :is(.sage-drawer-cards, .sage-drawer-preview-cards) .sage-drawer-card:hover {
+    transform: none;
+  }
+}
+
+/* Card border and editor toggle respect their existing color controls. */
+.sage-drawer-cards .sage-drawer-panel {
+  border: 1px solid var(--sage-sb-border, #dbe3ef);
+}
+.sage-drawer-preview-cards.sage-drawer-editor-preview {
+  position: relative;
+  border-color: var(--sage-sb-border, #dbe3ef);
+}
+.sage-drawer-preview-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 6px;
+  font: 20px/1 sans-serif;
+}
