@@ -1230,3 +1230,80 @@ a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-
 
 /* Sage 1.7.225: opcao de alinhamento da legenda respeitada tambem no frontend. */
 .sage-builder-page figure .sage-image-caption[style*="text-align"]{max-width:100%;overflow-wrap:anywhere;}
+
+
+
+
+/* Sage Free: image comparison — experimental widget */
+.sage-image-compare{--sage-compare-pos:50%;position:relative;max-width:100%;width:100%;}
+.sage-image-compare-scene{aspect-ratio:16/9;position:relative;overflow:hidden;background:#e2e8f0;border-radius:8px;isolation:isolate}
+.sage-compare-image{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;margin:0}
+.sage-compare-before{clip-path:inset(0 calc(100% - var(--sage-compare-pos)) 0 0)}
+.sage-image-compare[data-orientation="vertical"] .sage-compare-before{clip-path:inset(0 0 calc(100% - var(--sage-compare-pos)) 0)}
+.sage-compare-divider{position:absolute;z-index:2;top:0;bottom:0;left:var(--sage-compare-pos);width:2px;transform:translateX(-50%);background:#fff;box-shadow:0 0 3px #0008;pointer-events:none}
+.sage-image-compare[data-orientation="vertical"] .sage-compare-divider{left:0;right:0;top:var(--sage-compare-pos);bottom:auto;width:100%;height:2px;transform:translateY(-50%)}
+.sage-compare-handle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;width:38px;height:38px;display:grid;place-items:center;background:#fff;color:#1e293b;box-shadow:0 1px 6px #0005;font:20px Arial,sans-serif}
+.sage-image-compare[data-orientation="vertical"] .sage-compare-handle{transform:translate(-50%,-50%) rotate(90deg)}
+.sage-compare-caption{position:absolute;z-index:2;padding:4px 9px;border-radius:4px;color:#fff;background:#0009;font:600 13px/1.4 system-ui,sans-serif;pointer-events:none}
+.sage-compare-caption-before{left:12px;bottom:12px}.sage-compare-caption-after{right:12px;bottom:12px}
+.sage-compare-control-label{display:block;font-size:13px;line-height:1.4;margin-top:10px}
+.sage-compare-slider{display:block;width:100%;margin:8px 0 0;cursor:ew-resize;accent-color:#2563eb;touch-action:auto}
+.sage-image-compare[data-orientation="vertical"] .sage-compare-slider{cursor:ns-resize}
+.sage-compare-slider:focus-visible{outline:3px solid #2563eb;outline-offset:4px}
+@media(max-width:480px){.sage-compare-handle{width:32px;height:32px}.sage-compare-caption{font-size:11px}}
+
+
+/* Sage Free experimental: semantic, responsive table. */
+.sage-simple-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sage-simple-table{width:100%;border-collapse:collapse;border-spacing:0;font:inherit;min-width:320px}
+.sage-simple-table caption{caption-side:top;text-align:left;font-weight:600;padding:0 0 10px}
+.sage-simple-table th,.sage-simple-table td{padding:10px 12px;border:1px solid #cbd5e1;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.sage-simple-table th{background:#eef2f7;font-weight:600;color:#172033}
+.sage-simple-table-striped tbody tr:nth-child(even),.sage-simple-table-striped > table > tr:nth-child(odd){background:#f8fafc}
+.sage-simple-table-controls textarea{width:100%;font-family:ui-monospace,monospace;tab-size:4}
+@media(max-width:600px){.sage-simple-table th,.sage-simple-table td{padding:8px}}
+
+/* Sage Free — static quotation / Blockquote (Etapa 17F, experimental) */
+.sage-free-quote{box-sizing:border-box;max-width:100%;margin:1rem 0;padding:1rem 1.25rem;overflow-wrap:anywhere;color:inherit}
+.sage-free-quote blockquote{margin:0;padding:0;border:0;background:none;color:inherit;font:inherit}
+.sage-free-quote blockquote p{margin:0;font-size:1.1em;line-height:1.55}
+.sage-free-quote figcaption{margin-top:.7rem;font-size:.92em;display:flex;gap:.35rem;flex-wrap:wrap;align-items:baseline}
+.sage-free-quote-author{font-weight:700}
+.sage-free-quote cite{font-style:italic;opacity:.8}
+.sage-free-quote-border{border-inline-start:4px solid var(--sage-quote-accent,#2563eb)}
+.sage-free-quote-card{border:1px solid #d5dce6;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.07)}
+.sage-free-quote-plain{padding-inline:0}
+.sage-free-quote-align-left{text-align:left}
+.sage-free-quote-align-center{text-align:center}
+.sage-free-quote-align-right{text-align:right}
+.sage-free-quote-align-center figcaption{justify-content:center}
+.sage-free-quote-align-right figcaption{justify-content:flex-end}
+.sage-free-quote-controls label{display:block;margin:.65rem 0}
+.sage-free-quote-controls input:not([type=color]),.sage-free-quote-controls textarea,.sage-free-quote-controls select{display:block;width:100%;max-width:100%;box-sizing:border-box}
+
+/* Sage Free — Breadcrumbs (Etapa 17F.5, experimental) */
+.sage-free-breadcrumbs{max-width:100%;font-size:.9rem;line-height:1.5;overflow-wrap:anywhere}
+.sage-free-breadcrumbs ol{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35em;list-style:none;margin:0;padding:0}
+.sage-free-breadcrumbs li{display:inline;max-width:100%;margin:0;padding:0}
+.sage-free-breadcrumbs a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.sage-free-breadcrumbs a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.sage-free-breadcrumbs [aria-current="page"]{font-weight:600}
+.sage-free-breadcrumbs .sage-crumb-separator{opacity:.65;user-select:none}
+.sage-breadcrumbs-controls label{display:block;margin:.65rem 0}
+.sage-breadcrumbs-controls input[type="text"],.sage-breadcrumbs-controls select{display:block;width:100%;max-width:100%;box-sizing:border-box}
+
+/* Sage Free — Site Logo v1 (experimental) */
+.sage-free-site-logo{display:flex;max-width:100%;align-items:center;min-width:0}
+.sage-free-site-logo-left{justify-content:flex-start}
+.sage-free-site-logo-center{justify-content:center}
+.sage-free-site-logo-right{justify-content:flex-end}
+.sage-free-site-logo a{display:inline-flex;max-width:100%;align-items:center;color:inherit;text-decoration:none}
+.sage-free-site-logo a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.sage-free-site-logo-image{display:block;max-width:100%;height:auto}
+.sage-free-site-logo-fallback{font-size:1.3rem;font-weight:700;overflow-wrap:anywhere}
+.sage-free-site-logo-preview{border:1px dashed #94a3b8;padding:12px;display:flex;flex-direction:column;gap:4px;max-width:100%;min-width:0}
+.sage-free-site-logo-preview small{font-size:11px;line-height:1.5}
+
+/* 17P.11: permitir arraste direto e toque no comparador publicado. */
+.sage-image-compare-scene{cursor:ew-resize;touch-action:pan-y}
+.sage-image-compare[data-orientation="vertical"] .sage-image-compare-scene{cursor:ns-resize;touch-action:pan-x}

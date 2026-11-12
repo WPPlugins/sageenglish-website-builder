@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Sage Page Builder
- * Description: Visual page builder with responsive editing and 14 essential widgets and a collapsible sidebar.
- * Version: 0.4.40
+ * Description: Visual page builder with responsive editing and 21 Free widgets, including Sidebar Drawer.
+ * Version: 0.4.51
  * Author: sageenglish
  * Requires at least: 6.0
  * Requires PHP: 8.2
@@ -11,7 +11,11 @@
  * Text Domain: sageenglish-website-builder
  */
 if (!defined('ABSPATH')) exit;
-require_once __DIR__ . '/includes/sidebar-drawer.php';
+require_once __DIR__.'/includes/sidebar-drawer.php';
+require_once __DIR__.'/includes/class-extension-registry.php';
+require_once __DIR__.'/includes/class-layout-storage.php';
+require_once __DIR__.'/includes/class-accordion-operations.php';
+add_action('init', array(Sage_Builder_Extension_Registry::instance(), 'initialize'), 5);
 // Beta RC3: do not activate alongside another Sage Page Builder edition.
 register_activation_hook(__FILE__, function () {
     require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -21,7 +25,7 @@ register_activation_hook(__FILE__, function () {
     foreach ((array) get_option('active_plugins', []) as $plugin_file) {
         if ($plugin_file === plugin_basename(__FILE__)) continue;
         if (basename((string) $plugin_file) !== 'sage-page-builder.php') continue;
-        if (strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0) continue;
+        if (strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0 || strpos((string) $plugin_file, 'sage-page-builder-free/') === 0 || strpos((string) $plugin_file, 'sage-page-builder-free-alpha/') === 0) continue;
         $main_is_active = true;
         break;
     }
@@ -34,7 +38,7 @@ register_activation_hook(__FILE__, function () {
 
 class Sage_Page_Builder_Free_Alpha {
     // Versão única para cabeçalho do plugin e interface do editor.
-    const VERSION = '0.4.40';
+    const VERSION = '0.4.50';
     private $rendering_pages = [];
     const META = '_sage_builder_layout';
     const BACKUP_META = '_sage_builder_history_165';
@@ -42,7 +46,7 @@ class Sage_Page_Builder_Free_Alpha {
     // Server-side Free allowlist. Never trust the widget palette or import UI.
     // Legacy Pro blocks may still be rendered from pre-existing data, but cannot
     // be introduced through Free saves, backups or imports.
-    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer'];
+    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo'];
 
     public function __construct() {
         add_action('admin_menu', [$this, 'menu']);
@@ -152,9 +156,7 @@ class Sage_Page_Builder_Free_Alpha {
             }
             // Não anunciar sucesso até confirmar a persistência da Biblioteca Sage.
             $user_id=get_current_user_id();
-            // WordPress unslashes metadata recursively. Preserve every model,
-            // including existing text containing backslashes and quoted data.
-            $written=update_user_meta($user_id,$key,wp_slash($saved));
+            $written=update_user_meta($user_id,$key,$saved);
             if ($written === false) {
                 wp_send_json_error('Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado.', 500);
             }
@@ -172,8 +174,7 @@ class Sage_Page_Builder_Free_Alpha {
             }
             unset($saved[$id]);
             $user_id=get_current_user_id();
-            // Deleting one model must not rewrite escaped text in the others.
-            $written=update_user_meta($user_id,$key,wp_slash($saved));
+            $written=update_user_meta($user_id,$key,$saved);
             if ($written === false) {
                 wp_send_json_error('Não foi possível excluir o modelo. Verifique a Biblioteca Sage.', 500);
             }
@@ -260,7 +261,7 @@ class Sage_Page_Builder_Free_Alpha {
         echo '</tbody></table>';
         // Relatório reproduzível sem endereços locais, dados pessoais ou informações de páginas.
         $report = [
-            'Sage Page Builder - Relatório de diagnóstico',
+            'Sage Page Builder Free Beta - Relatório de diagnóstico',
             'Plugin: ' . self::VERSION,
             'WordPress: ' . (string) $wp_version,
             'PHP: ' . PHP_VERSION,
@@ -331,7 +332,7 @@ class Sage_Page_Builder_Free_Alpha {
     }
     public function save_builder_page() {
         $id = $this->posted_page_id();
-        if (!$id || get_post_type($id) !== 'page' || !current_user_can('edit_post', $id)) wp_die('Página inválida ou sem permissão.');
+        if (!$id || get_post_type($id) !== 'page' || !current_user_can('edit_post', $id)) wp_die('Página inválida ou sem permissão.', 'Sage Builder', ['response'=>403]);
         check_admin_referer('sage_builder_save_'.$id);
         // Apenas páginas que já foram criadas neste editor: nunca sobrescreve páginas antigas do Elementor.
         if (!metadata_exists('post', $id, self::META)) wp_die('Esta página não foi criada no Sage Builder.');
@@ -348,11 +349,26 @@ class Sage_Page_Builder_Free_Alpha {
         }
         $decoded=json_decode($incoming,true);
         if (!is_array($decoded) || (count($decoded)>0 && array_keys($decoded)!==range(0,count($decoded)-1))) wp_die('JSON inválido. Nada foi sobrescrito.');
-        if (!$this->valid_layout($incoming, true) || !$this->store_layout($id, $incoming)) {
-            wp_die('Layout não salvo: dados inválidos ou falha de gravação. O conteúdo anterior foi preservado.', 'Sage Free', ['response'=>400]);
+        $base = filter_input(INPUT_POST, 'sage_layout_base', FILTER_UNSAFE_RAW);
+        $nonce = filter_input(INPUT_POST, '_wpnonce', FILTER_UNSAFE_RAW);
+        $operations = filter_input(INPUT_POST, 'sage_pricing_operations', FILTER_UNSAFE_RAW);
+        $revision = filter_input(INPUT_POST, 'sage_layout_revision', FILTER_UNSAFE_RAW);
+        $accordion = filter_input(INPUT_POST, 'sage_accordion_operations', FILTER_UNSAFE_RAW);
+        $tabs = filter_input(INPUT_POST, 'sage_tabs_operations', FILTER_UNSAFE_RAW);
+        $cta = filter_input(INPUT_POST, 'sage_cta_operations', FILTER_UNSAFE_RAW);
+        $testimonial = filter_input(INPUT_POST, 'sage_testimonial_operations', FILTER_UNSAFE_RAW);
+        $notice = filter_input(INPUT_POST, 'sage_notice_operations', FILTER_UNSAFE_RAW);
+        $progress = filter_input(INPUT_POST, 'sage_progress_operations', FILTER_UNSAFE_RAW);
+        $counter = filter_input(INPUT_POST, 'sage_counter_operations', FILTER_UNSAFE_RAW);
+        $menu = filter_input(INPUT_POST, 'sage_menu_operations', FILTER_UNSAFE_RAW);
+        $gallery = filter_input(INPUT_POST, 'sage_gallery_operations', FILTER_UNSAFE_RAW);
+        $result = $this->save_editor_layout($id, $incoming, $base, $nonce, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery);
+        if (is_wp_error($result)) {
+            $status = $result->get_error_code() === 'layout_conflict' ? 409 : ($result->get_error_code() === 'layout_invalid' ? 400 : ($result->get_error_code() === 'layout_forbidden' ? 403 : 500));
+            wp_die(esc_html($result->get_error_message()), 'Sage Builder', ['response'=>(int)$status]);
         }
         $stored = get_post_meta($id, self::META, true);
-        $layout_verified = is_string($stored) && $this->valid_layout($stored, true);
+        $layout_verified = is_string($stored) && $stored === $this->last_saved_raw && $this->valid_layout($stored, true);
         if (!$layout_verified) wp_die('Não foi possível confirmar o layout gravado.', 'Sage Free', ['response'=>500]);
         Sage_Free_Sidebar_Drawer::sync_global($id, $stored);
         $this->ensure_content_block($id);
@@ -419,7 +435,9 @@ class Sage_Page_Builder_Free_Alpha {
             }
             if (filter_input(INPUT_GET, 'created', FILTER_UNSAFE_RAW) !== null) echo '<div class="notice notice-success"><p>Rascunho criado!</p></div>';
             // Read-only diagnostic on EVERY editor visit; no dependence on redirect query args.
-            $current_stored_layout = get_post_meta($id, self::META, true);
+            $baseline = (new Sage_Builder_Layout_Storage())->read($id);
+            $current_stored_layout = is_wp_error($baseline) ? null : $baseline['meta_value'];
+            $current_revision = is_wp_error($baseline) ? '' : $baseline['revision'];
             $current_decoded = is_string($current_stored_layout) ? json_decode($current_stored_layout, true) : null;
             $current_valid = is_array($current_decoded) && (count($current_decoded) === 0 || array_keys($current_decoded) === range(0, count($current_decoded)-1));
             if ($current_valid) {
@@ -440,7 +458,9 @@ class Sage_Page_Builder_Free_Alpha {
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
             echo '<input type="hidden" name="action" value="sage_builder_save"><input type="hidden" name="sage_page_id" value="'.(int)$id.'">';
             wp_nonce_field('sage_builder_save_'.$id);
-            $layout = get_post_meta($id, self::META, true);
+            $layout = $current_stored_layout ?? '';
+            echo '<input type="hidden" name="sage_layout_base" value="'.esc_attr(hash('sha256', $layout)).'">';
+            echo '<input type="hidden" name="sage_layout_revision" value="'.esc_attr($current_revision).'">';
             echo '<div id="sage-builder-root" data-layout="'.esc_attr(is_string($layout) ? $layout : '[]').'"></div>';
             echo '<input type="hidden" id="sage_builder_layout" name="sage_builder_layout" value="'.esc_attr($layout).'">';
             // 1.7.169: read-only page identification near the save controls.
@@ -490,6 +510,12 @@ class Sage_Page_Builder_Free_Alpha {
                     'grid'=>'Grade profissional', 'gallery'=>'Galeria', 'spacer'=>'Espaço',
                     'divider'=>'Divisor', 'iconbox'=>'Caixa de ícone',
                     'iconlist'=>'Lista de ícones', 'socialicons'=>'Ícones sociais',
+                    'starrating'=>'Avaliação por Estrelas',
+                    'imagecompare'=>'Comparação de Imagens',
+                    'simpletable'=>'Tabela Simples',
+                    'blockquote'=>'Citações',
+                    'breadcrumbs'=>'Breadcrumbs',
+                    'sitelogo'=>'Logotipo do Site',
                 ];
                 $sage_saved_labels = [];
                 foreach ($current_decoded as $sage_block) {
@@ -520,7 +546,23 @@ class Sage_Page_Builder_Free_Alpha {
             } else {
                 echo '<p class="sage-save-state" role="alert" style="display:block!important;margin:14px 0;padding:12px;border:2px solid #b32d2e;background:#fff1f1;color:#891919;">Layout armazenado inválido. Não salve antes de revisar os dados.</p>';
             }
-            echo '</form><p><a href="'.esc_url(get_preview_post_link($id)).'" target="_blank" rel="noopener"><strong>Pré-visualizar página no site</strong></a> &nbsp; | &nbsp; <a href="'.esc_url(get_edit_post_link($id)).'">Abrir no WordPress para publicar</a></p>';
+            echo '</form>';
+            if ($this->can_create_initial_pricing($id, $current_decoded)) {
+                $sample = wp_json_encode([[
+                    'type' => 'pricing', 'name' => 'Plano Demonstração', 'price' => '49,00',
+                    'currency' => 'R$', 'period' => '/mês', 'description' => 'Dados fictícios',
+                    'features' => 'Recurso de demonstração', 'buttonText' => '', 'url' => '', 'highlight' => false,
+                ]]);
+                echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
+                echo '<input type="hidden" name="action" value="sage_builder_save"><input type="hidden" name="sage_page_id" value="'.(int)$id.'">';
+                wp_nonce_field('sage_builder_save_'.$id);
+                echo '<input type="hidden" name="sage_layout_base" value="'.esc_attr(hash('sha256', $current_stored_layout)).'">';
+                echo '<input type="hidden" name="sage_layout_revision" value="'.esc_attr($current_revision).'">';
+                echo '<input type="hidden" name="sage_builder_layout" value="'.esc_attr($sample).'">';
+                submit_button('Criar e salvar Tabela de Preços fictícia', 'secondary', 'sage_create_initial_pricing');
+                echo '</form>';
+            }
+            echo '<p><a href="'.esc_url(get_preview_post_link($id)).'" target="_blank" rel="noopener"><strong>Pré-visualizar página no site</strong></a> &nbsp; | &nbsp; <a href="'.esc_url(get_edit_post_link($id)).'">Abrir no WordPress para publicar</a></p>';
             $this->backup_panel($id); 
         } else {
             echo '<p>Crie uma nova página de teste. Suas páginas existentes, feitas no Elementor, não serão alteradas.</p>';
@@ -591,8 +633,14 @@ class Sage_Page_Builder_Free_Alpha {
             wp_enqueue_script('sage-builder-i18n', plugin_dir_url(__FILE__).'assets/i18n.js', [], filemtime(plugin_dir_path(__FILE__).'assets/i18n.js'), true);
             wp_enqueue_script('sage-builder-page-info-copy', plugin_dir_url(__FILE__).'assets/page-info-copy.js', [], self::VERSION, true);
             wp_enqueue_media();
-            wp_enqueue_script('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.js', ['media-views'], self::VERSION.'-'.filemtime(plugin_dir_path(__FILE__).'assets/editor.js'), true);
-            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION]);
+            wp_enqueue_script('sage-builder-extension-registry', plugin_dir_url(__FILE__).'assets/extension-registry.js', [], self::VERSION.'-'.filemtime(__DIR__.'/assets/extension-registry.js'), true);
+            $extension_dependencies = ['sage-builder-extension-registry'];
+            foreach (Sage_Builder_Extension_Registry::instance()->all() as $extension) {
+                if (wp_script_is($extension['editor_script'], 'registered')) $extension_dependencies[] = $extension['editor_script'];
+            }
+            wp_enqueue_script('sage-builder-extensions-ready', plugin_dir_url(__FILE__).'assets/extensions-ready.js', $extension_dependencies, self::VERSION.'-'.filemtime(__DIR__.'/assets/extensions-ready.js'), true);
+            wp_enqueue_script('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.js', ['media-views', 'sage-builder-extensions-ready'], self::VERSION.'-'.filemtime(plugin_dir_path(__FILE__).'assets/editor.js'), true);
+            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION,'menuSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu'),'gallerySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery'),'pricingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing'),'accordionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/accordion'),'tabsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tabs'),'ctaSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/cta'),'testimonialSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/testimonial'),'noticeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/notice'),'counterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/counter'),'progressSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progress')]);
             // Correção defensiva para catálogos antigos retidos em cache de navegador/CDN.
             return;
         }
@@ -634,8 +682,9 @@ class Sage_Page_Builder_Free_Alpha {
         $existing=get_post_meta($post_id,self::META,true);
         if (!is_string($existing) || !is_array(json_decode($existing,true))) return;
         if (!is_string($incoming) || !$this->valid_layout($incoming, true)) return;
-        $this->store_layout($post_id, $incoming);
-        $this->ensure_content_block($post_id);
+        $base = filter_input(INPUT_POST, 'sage_layout_base', FILTER_UNSAFE_RAW);
+        $revision = filter_input(INPUT_POST, 'sage_layout_revision', FILTER_UNSAFE_RAW);
+        if ($this->store_layout($post_id, $incoming, $base, false, null, $revision)) $this->ensure_content_block($post_id);
     }
     private function clean_item($item, $depth = 0) {
         if (!is_array($item) || !isset($item['type'])) return null;
@@ -652,6 +701,69 @@ class Sage_Page_Builder_Free_Alpha {
         if ($type === 'button') $entry['url'] = isset($item['url']) ? esc_url_raw($item['url']) : '';
         if (in_array($type,['video','audio'],true)) $entry['mediaTitle'] = isset($item['mediaTitle']) ? sanitize_text_field($item['mediaTitle']) : '';
         // Pro-only navmenu and alertbox sanitizers removed: neither type is accepted by the Free allowlist.
+        if ($type === 'sitelogo') {
+            $entry['logoWidth'] = min(600, max(40, (int)($item['logoWidth'] ?? 180)));
+            $entry['logoAlign'] = in_array(($item['logoAlign'] ?? ''), ['left', 'center', 'right'], true) ? $item['logoAlign'] : 'left';
+            $entry['logoLinkHome'] = !array_key_exists('logoLinkHome', $item) || !empty($item['logoLinkHome']);
+        }
+        if ($type === 'breadcrumbs') {
+            $entry['crumbShowHome'] = !array_key_exists('crumbShowHome', $item) || !empty($item['crumbShowHome']);
+            $entry['crumbShowCurrent'] = !array_key_exists('crumbShowCurrent', $item) || !empty($item['crumbShowCurrent']);
+            $entry['crumbHomeLabel'] = isset($item['crumbHomeLabel']) && is_string($item['crumbHomeLabel'])
+                ? sanitize_text_field(substr($item['crumbHomeLabel'], 0, 80)) : '';
+            $entry['crumbSeparator'] = in_array(($item['crumbSeparator'] ?? ''), ['slash', 'chevron', 'dot'], true)
+                ? $item['crumbSeparator'] : 'chevron';
+        }
+        if ($type === 'blockquote') {
+            foreach (['quoteText' => 2500, 'quoteAuthor' => 150, 'quoteSource' => 180] as $key => $limit) {
+                $raw = $item[$key] ?? '';
+                $entry[$key] = is_string($raw) ? sanitize_text_field(substr($raw, 0, $limit)) : '';
+            }
+            $entry['quoteStyle'] = in_array(($item['quoteStyle'] ?? ''), ['plain', 'border', 'card'], true) ? $item['quoteStyle'] : 'border';
+            $entry['quoteAlign'] = in_array(($item['quoteAlign'] ?? ''), ['left', 'center', 'right'], true) ? $item['quoteAlign'] : 'left';
+            $entry['quoteColor'] = sanitize_hex_color((string)($item['quoteColor'] ?? '#2563eb')) ?: '#2563eb';
+        }
+        if ($type === 'simpletable') {
+            // Tab-separated table cells, max 20 rows x 8 columns; no HTML permitted.
+            $raw = $item['tableData'] ?? '';
+            if (!is_string($raw)) $raw = '';
+            $lines = preg_split('/\r\n|\r|\n/', substr($raw, 0, 16000));
+            $normalized = [];
+            foreach (array_slice($lines, 0, 20) as $line) {
+                $cells = array_slice(explode("\t", $line), 0, 8);
+                $normalized[] = implode("\t", array_map(static function ($cell) {
+                    return sanitize_text_field(substr($cell, 0, 250));
+                }, $cells));
+            }
+            $entry['tableData'] = implode("\n", $normalized);
+            $entry['tableHeader'] = !array_key_exists('tableHeader', $item) || !empty($item['tableHeader']);
+            $entry['tableCaption'] = sanitize_text_field(substr((string) ($item['tableCaption'] ?? ''), 0, 180));
+            $entry['tableStriped'] = !empty($item['tableStriped']);
+        }
+        if ($type === 'imagecompare') {
+            foreach (['compareBefore', 'compareAfter'] as $key) {
+                $raw = $item[$key] ?? '';
+                $entry[$key] = is_string($raw) ? esc_url_raw(substr($raw, 0, 2048), ['http','https']) : '';
+            }
+            foreach (['compareBeforeAlt', 'compareAfterAlt', 'compareBeforeLabel', 'compareAfterLabel'] as $key) {
+                $raw = $item[$key] ?? '';
+                $entry[$key] = is_string($raw) ? sanitize_text_field(substr($raw, 0, 300)) : '';
+            }
+            $entry['comparePosition'] = min(100, max(0, (int) ($item['comparePosition'] ?? 50)));
+            $entry['compareOrientation'] = ($item['compareOrientation'] ?? '') === 'vertical' ? 'vertical' : 'horizontal';
+        }
+        if ($type === 'starrating') {
+            $score = $item['ratingScore'] ?? 4.5;
+            $scale = $item['ratingScale'] ?? 5;
+            $entry['ratingScale'] = in_array((int) $scale, [5, 10], true) ? (int) $scale : 5;
+            $entry['ratingScore'] = is_numeric($score)
+                ? round(min($entry['ratingScale'], max(0, (float) $score)) * 2) / 2
+                : 0;
+            $entry['ratingLabel'] = sanitize_text_field(substr((string) ($item['ratingLabel'] ?? ''), 0, 160));
+            $entry['ratingShowValue'] = !array_key_exists('ratingShowValue', $item) || !empty($item['ratingShowValue']);
+            $entry['ratingColor'] = sanitize_hex_color((string) ($item['ratingColor'] ?? '#e5ab22')) ?: '#e5ab22';
+            $entry['ratingSize'] = min(48, max(16, (int) ($item['ratingSize'] ?? 28)));
+        }
         if ($type === 'socialicons') {
             $entry['socialHeading']=sanitize_text_field(substr((string)($item['socialHeading']??''),0,120));
             $entry['socialColor']=sanitize_hex_color((string)($item['socialColor']??'#2563eb')) ?: '#2563eb';
@@ -900,6 +1012,11 @@ class Sage_Page_Builder_Free_Alpha {
                         }
                     }
                     if ($sourceIndex===null) return false;
+                    if ($item['type'] === 'grid') {
+                        $capacity = $this->grid_cell_capacity($item);
+                        if ($capacity < $this->grid_cell_capacity($original[$sourceIndex])
+                            && max(array_keys($signature)) >= $capacity) return false;
+                    }
                     if (isset($usedContainers[$sourceIndex])) return false;
                     $usedContainers[$sourceIndex]=true;
                 }
@@ -931,6 +1048,12 @@ class Sage_Page_Builder_Free_Alpha {
     private function clean_mixed_tree($incoming,$old,$map,$depth=0) {
         $clean=[];
         foreach ($incoming as $i=>$item) {
+            // Preserve unchanged stored Free records too; do not normalize their
+            // unrelated fields while editing a neighboring Pro card.
+            if (in_array($item['type'],self::FREE_WIDGETS,true) && in_array($item,$old,true)) {
+                $clean[]=$item;
+                continue;
+            }
             if (!in_array($item['type'],self::FREE_WIDGETS,true)) {
                 $clean[]=$old[$map[$i]];
                 continue;
@@ -950,28 +1073,262 @@ class Sage_Page_Builder_Free_Alpha {
         }
         return $clean;
     }
-    private function store_layout($post_id, $raw) {
-        if (!$this->valid_layout($raw, true)) return false;
-        $incoming=json_decode($raw,true);
-        $existing=$this->current_raw($post_id);
+    /** The existing admin-post handler is the only editor transport. */
+    public function save_editor_layout($post_id, $raw, $expected_hash, $nonce, $operations = null, $revision = null, $accordion = null, $tabs = null, $cta = null, $testimonial = null, $notice = null, $progress = null, $counter = null, $menu = null, $gallery = null) {
+        if (!is_int($post_id) || $post_id < 1 || get_post_type($post_id) !== 'page' || !current_user_can('edit_post', $post_id)) return new WP_Error('layout_forbidden', 'Página inválida ou sem permissão.');
+        if (!is_string($nonce) || !wp_verify_nonce($nonce, 'sage_builder_save_'.$post_id)) return new WP_Error('layout_nonce', 'Sessão expirada. Recarregue o editor.');
+        if (!$this->store_layout($post_id, $raw, $expected_hash, true, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery)) return $this->last_save_error;
+        return true;
+    }
+    private function prepare_pricing_edits($incoming, $old, &$edits, $prefix = array()) {
+        foreach ($incoming as $index => &$item) {
+            $path = array_merge($prefix, array($index));
+            $previous = $old[$index] ?? null;
+            if (($item['type'] ?? '') === 'pricing' && is_array($previous) && ($previous['type'] ?? '') === 'pricing' && $item !== $previous) {
+                $valid = Sage_Builder_Extension_Registry::instance()->validate_edit('sage-pro/pricing', $item, $previous);
+                if ($valid !== true) return false;
+                $edits[] = array('path'=>$path, 'data'=>$item);
+                $item = $previous;
+            }
+            if (in_array($item['type'] ?? '', array('columns','grid'), true) && isset($item['columns']) && is_array($item['columns'])) {
+                foreach ($item['columns'] as $column_index => &$column) {
+                    if (!is_array($column)) return false;
+                    $prior = is_array($previous) && isset($previous['columns'][$column_index]) && is_array($previous['columns'][$column_index]) ? $previous['columns'][$column_index] : array();
+                    $column = $this->prepare_pricing_edits($column, $prior, $edits, array_merge($path, array('columns', $column_index)));
+                    if ($column === false) return false;
+                }
+                unset($column);
+            }
+        }
+        unset($item);
+        return $incoming;
+    }
+    private function can_create_initial_pricing($post_id, $original) {
+        return defined('SAGE_VALIDATION_CREATE_PRICING')
+            && SAGE_VALIDATION_CREATE_PRICING === true
+            && $post_id === 54
+            && get_option('siteurl') === 'http://localhost:10018'
+            && get_post_status($post_id) === 'draft'
+            && $original === []
+            && Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing');
+    }
+    // Targets are zero-based indexes in the hash-verified original, never in the submitted layout.
+    private function apply_pricing_operations($original, $operations, $allow_edit = false) {
+        $registry = Sage_Builder_Extension_Registry::instance();
+        $extension = 'sage-pro/pricing';
+        $copies = [];
+        $deleted = [];
+        $edited = [];
+        $added = [];
+        foreach ($operations as $operation) {
+            if (!is_array($operation)) return false;
+            $action = $operation['action'] ?? null;
+            $with_item = $allow_edit && ($action === 'edit' || ($action === 'duplicate' && array_key_exists('item', $operation)));
+            if (count($operation) !== ($with_item ? 3 : 2)) return false;
+            if ($action === 'insert') {
+                $item = $operation['item'] ?? null;
+                if (!is_array($item) || !isset($item['name'], $item['price'])
+                    || $registry->validate_edit($extension, $item, ['type' => 'pricing']) !== true) return false;
+                $added[] = $item;
+                continue;
+            }
+
+            $index = $operation['index'] ?? null;
+            if (!is_int($index) || ($original[$index]['type'] ?? null) !== 'pricing') return false;
+            if ($action === 'duplicate') {
+                // A pending cell copy may be edited under the same rules as its source.
+                $copy = $original[$index];
+                if ($with_item) {
+                    $copy = $operation['item'] ?? null;
+                    if ($registry->validate_edit($extension, $copy, $original[$index]) !== true) return false;
+                }
+                $copies[$index][] = $copy;
+            } elseif ($action === 'delete'
+                && !isset($deleted[$index]) && !isset($edited[$index])) {
+                $deleted[$index] = true;
+            } elseif ($action === 'edit' && $allow_edit && !isset($deleted[$index]) && !isset($edited[$index])) {
+                $item = $operation['item'] ?? null;
+                if ($registry->validate_edit($extension, $item, $original[$index]) !== true) return false;
+                $edited[$index] = $item;
+            } else {
+                return false;
+            }
+        }
+
+        $result = [];
+        foreach ($original as $index => $item) {
+            if (!isset($deleted[$index])) $result[] = $edited[$index] ?? $item;
+            foreach ($copies[$index] ?? [] as $copy) $result[] = $copy;
+        }
+        return array_merge($result, $added);
+    }
+    // Insert addresses an existing cell; the other actions address an original child.
+    private function apply_nested_pricing_operations($original, $operations, $wire_operations) {
+        $by_cell = [];
+        foreach ($operations as $i => $operation) {
+            $action = $operation['action'] ?? null;
+            $path = $wire_operations[$i]->path ?? null;
+            if (!is_array($path) || count($path) !== ($action === 'insert' ? 2 : 3)) return false;
+            foreach ($path as $index) if (!is_int($index) || $index < 0) return false;
+            [$container, $cell] = $path;
+            $parent = $original[$container] ?? null;
+            if (!in_array($parent['type'] ?? null, ['columns', 'grid'], true)
+                || !isset($parent['columns'][$cell])
+                || ($parent['type'] === 'grid' && $cell >= $this->grid_cell_capacity($parent))) return false;
+            if (array_key_exists('index', $operation)) return false;
+            unset($operation['path']);
+            if ($action !== 'insert') $operation['index'] = $path[2];
+            $by_cell[$container][$cell][] = $operation;
+        }
+
+        $result = $original;
+        foreach ($by_cell as $container => $cells) {
+            foreach ($cells as $cell => $commands) {
+                $children = $this->apply_pricing_operations($original[$container]['columns'][$cell], $commands, true);
+                if ($children === false || count($children) > 25) return false;
+                $result[$container]['columns'][$cell] = $children;
+            }
+        }
+        return $result;
+    }
+    private function grid_cell_capacity($item) {
+        return min(4, max(2, (int)($item['gridCols'] ?? 2))) * min(3, max(1, (int)($item['gridRows'] ?? 2)));
+    }
+    private function store_layout($post_id, $raw, $expected_hash = null, $allow_pricing = false, $operations = null, $revision = null, $accordion = null, $tabs = null, $cta = null, $testimonial = null, $notice = null, $progress = null, $counter = null, $menu = null, $gallery = null) {
+        $this->last_save_error = new WP_Error('layout_invalid', 'Dados inválidos. Nenhuma alteração realizada.');
+        if (!is_string($expected_hash) || !preg_match('/^[a-f0-9]{64}$/D', $expected_hash) || !is_string($raw) || strlen($raw)>1048576 || !preg_match('/^\s*\[/',$raw) || !$this->valid_layout($raw, true)) return false;
+        $storage = new Sage_Builder_Layout_Storage();
+        $row = $storage->read($post_id);
+        if (is_wp_error($row)) { $this->last_save_error=$row; return false; }
+        $existing = $row['meta_value'];
+        if (!Sage_Builder_Layout_Storage::valid_revision($revision) || $row['revision'] !== $revision
+            || !hash_equals($expected_hash, hash('sha256', $existing))) { $this->last_save_error=new WP_Error('layout_conflict', 'O layout mudou em outra edição. Recarregue e compare antes de salvar. Nada foi sobrescrito por esta tentativa.'); return false; }
         if (!$this->valid_layout($existing, true)) return false;
-        $old=json_decode($existing,true);
-        if (!is_array($incoming) || !is_array($old)) return false;
-        $alignment=$this->legacy_alignment($incoming,$old);
-        if ($alignment===false) return false;
-        try { $clean=$this->clean_mixed_tree($incoming,$old,$alignment); } catch (\Throwable $error) { return false; }
-        if ($clean===false) return false;
-        $encoded=wp_json_encode($clean,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        $incoming=json_decode($raw,true); $old=json_decode($existing,true); $edits=array();
+        if ($gallery !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || !is_string($gallery) || strlen($gallery) > 1048576
+                || !class_exists('Sage_Pro_Gallery_Operations')
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery')) return false;
+            $encoded = Sage_Pro_Gallery_Operations::project($post_id, $existing, $raw, $gallery);
+            if (is_wp_error($encoded)) { $this->last_save_error = $encoded; return false; }
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($menu !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null
+                || !is_string($menu) || strlen($menu)>1048576 || !class_exists('Sage_Pro_Menu_Operations')
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu')) return false;
+            $encoded = Sage_Pro_Menu_Operations::project($post_id, $existing, $raw, $menu);
+            if (is_wp_error($encoded)) { $this->last_save_error=$encoded; return false; }
+            return $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($counter !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || !is_string($counter) || strlen($counter) > 1048576) return false;
+            $registry = Sage_Builder_Extension_Registry::instance();
+            if (!$registry->validate_wire('sage-pro/counter', $existing, $raw, $counter)) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $counter, 'counter');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($progress !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $progress, 'progress');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($notice !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $notice, 'notice');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($testimonial !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $testimonial, 'testimonial');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($cta !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $cta, 'cta');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($tabs !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $tabs, 'tabs');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($accordion !== null) {
+            if (!$allow_pricing || $operations !== null) return false;
+            $encoded = Sage_Builder_Accordion_Operations::project($existing, $raw, $accordion);
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        $nested_operations = false;
+        if ($operations !== null) {
+            if (!$allow_pricing || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing')
+                || !is_string($operations) || strlen($operations) > 1048576) return false;
+            $wire_operations = json_decode($operations);
+            if (!is_array($wire_operations) || !$wire_operations || count($wire_operations) > 150) return false;
+            $commands = json_decode($operations, true);
+            foreach ($wire_operations as $command) {
+                if (!is_object($command)) return false;
+                if (property_exists($command, 'path')) $nested_operations = true;
+            }
+            if ($nested_operations) {
+                // Refuse layouts whose historical JSON shapes cannot survive associative decoding.
+                if (wp_json_encode(json_decode($existing), JSON_PRESERVE_ZERO_FRACTION)
+                    !== wp_json_encode($old, JSON_PRESERVE_ZERO_FRACTION)) return false;
+                $projected = $this->apply_nested_pricing_operations($old, $commands, $wire_operations);
+                // A cell command batch may change only its declared pricing targets.
+                if ($projected === false || $incoming !== $projected) return false;
+            } else {
+                $old = $this->apply_pricing_operations($old, $commands);
+                if ($old === false || count($old) > 150) return false;
+            }
+        }
+        if ($nested_operations) {
+            $clean = $projected;
+        } elseif ($operations === null && $allow_pricing && $this->can_create_initial_pricing($post_id, $old)
+            && count($incoming) === 1 && ($incoming[0]['type'] ?? '') === 'pricing') {
+            $item = $incoming[0];
+            if (!isset($item['name'], $item['price'])
+                || Sage_Builder_Extension_Registry::instance()->validate_edit(
+                    'sage-pro/pricing', $item, ['type' => 'pricing']
+                ) !== true) return false;
+            // Only the canonical pricing fields can differ from this type-only baseline.
+            $clean = $incoming;
+        } else {
+            if ($allow_pricing) { $incoming=$this->prepare_pricing_edits($incoming,$old,$edits); if ($incoming===false) return false; }
+            $alignment=$this->legacy_alignment($incoming,$old);
+            if ($alignment===false) return false;
+            try { $clean=$this->clean_mixed_tree($incoming,$old,$alignment); } catch (\Throwable $error) { return false; }
+            if ($clean===false) return false;
+            foreach ($edits as $edit) {
+                $target =& $clean;
+                foreach ($edit['path'] as $part) { if (!is_array($target) || !array_key_exists($part,$target)) return false; $target =& $target[$part]; }
+                $target=$edit['data']; unset($target);
+            }
+        }
+        $json_flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        if ($nested_operations) $json_flags |= JSON_PRESERVE_ZERO_FRACTION;
+        $encoded = wp_json_encode($clean, $json_flags);
         if (!is_string($encoded) || strlen($encoded)>1048576) return false;
-        if ($existing !== $encoded && !$this->snapshot_legacy_safe($post_id,$existing)) return false;
-        update_post_meta($post_id,self::META,wp_slash($encoded));
-        wp_cache_delete($post_id,'post_meta');
-        return (string)get_post_meta($post_id,self::META,true)===$encoded;
+        return $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+    }
+
+    private function commit_editor_layout($storage, $post_id, $row, $encoded) {
+        $result=$storage->commit($post_id,$row,$encoded);
+        if (is_wp_error($result)) { $this->last_save_error=$result; return false; }
+        $this->last_saved_raw=$encoded;
+        return true;
     }
     private function snapshot_legacy_safe($post_id,$raw) {
         // Store an exact backup even when legacy Pro widgets cannot be validated by the Free schema.
         if (!is_string($raw) || strlen($raw)>1048576 || !is_array(json_decode($raw,true))) return false;
-        return $this->write_snapshot($post_id,$raw);
+        $row=['created'=>current_time('mysql'),'hash'=>hash('sha256',$raw),'data'=>$raw];
+        // WordPress unslashes metadata on write: preserve JSON escapes exactly.
+        return (bool)add_post_meta($post_id,self::BACKUP_META,wp_slash($row));
     }
     private function allowed_page($id) {
         if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id) || !metadata_exists('post',$id,self::META)) wp_die('Página não autorizada.');
@@ -1028,11 +1385,6 @@ class Sage_Page_Builder_Free_Alpha {
     private function current_raw($id) { return (string)get_post_meta($id,self::META,true); }
     private function snapshot($id,$raw) {
         if (!$this->valid_layout($raw)) return false;
-        return $this->write_snapshot($id,$raw);
-    }
-    // Both normal saves and import/restore must use the same history retention
-    // and duplicate checks. Preserve opaque legacy data without rewriting it.
-    private function write_snapshot($id,$raw) {
         $rows=get_post_meta($id,self::BACKUP_META,false);
         if (count($rows)>0) {
             $latest=end($rows);
@@ -1075,17 +1427,21 @@ class Sage_Page_Builder_Free_Alpha {
         }
         return true;
     }
-    private function write_checked($id,$raw,$expected_hash) {
+    private function write_checked($id,$raw,$expected_hash,$revision) {
         // Verify integrity markers before comparing or writing anything.
         if (!is_string($expected_hash) || !preg_match('/^[a-f0-9]{64}$/', $expected_hash)
             || !is_string($raw) || strlen($raw) > 1048576) {
             return 'Dados de confirmação inválidos. Nenhuma alteração realizada.';
         }
-        $existing=$this->current_raw($id);
-        if (!hash_equals($expected_hash,hash('sha256',$existing))) return 'O layout mudou desde a verificação. Nenhuma alteração realizada.';
+        $storage = new Sage_Builder_Layout_Storage();
+        $row = $storage->read($id);
+        if (is_wp_error($row)) return $row->get_error_message();
+        $existing = $row['meta_value'];
+        if (!Sage_Builder_Layout_Storage::valid_revision($revision) || $row['revision'] !== $revision
+            || !hash_equals($expected_hash,hash('sha256',$existing))) return 'O layout mudou desde a verificação. Nenhuma alteração realizada.';
         if (!$this->valid_layout($existing) || !$this->valid_layout($raw)) return 'JSON inválido. Nenhuma alteração realizada.';
         if ($existing===$raw) return 'O layout já é idêntico. Nada foi alterado.';
-        if (!$this->snapshot($id,$existing)) return 'Não foi possível criar o backup. Operação cancelada.';
+        // Backup and final byte-wise comparison are performed by the shared writer below.
         $data=json_decode($raw,true);
         $clean=[];
         try {
@@ -1095,9 +1451,8 @@ class Sage_Page_Builder_Free_Alpha {
         }
         $encoded=wp_json_encode($clean,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
         if (!$this->valid_layout($encoded) || count(json_decode($encoded,true))!==count($data)) return 'Falha na validação. Operação cancelada.';
-        update_post_meta($id,self::META,wp_slash($encoded));
-        if ($this->current_raw($id)!==$encoded) return 'Falha ao confirmar a gravação. Verifique o layout e o backup.';
-        return 'OK';
+        $result = $storage->commit($id, $row, $encoded);
+        return is_wp_error($result) ? $result->get_error_message() : 'OK';
     }
     private function redirect_notice($id,$msg,$anchor='') {
         set_transient('sage_builder_notice_'.get_current_user_id().'_'.$id,$msg,120);
@@ -1115,6 +1470,99 @@ class Sage_Page_Builder_Free_Alpha {
         header('Content-Disposition: attachment; filename="sage-layout-'.$id.'-'.gmdate('Ymd-His').'.json"');
         // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Raw, validated JSON download; HTML escaping would corrupt the exported backup.
         echo $raw; exit;
+    }
+    // Read-only diagnostics for an export containing opaque extension blocks.
+    // This does NOT validate Pro schemas, authorize import, or persist uploaded data.
+    private function inspect_mixed_import($raw) {
+        if (!$this->valid_layout($raw, true)) return false;
+        $blocks = json_decode($raw, true);
+        if (!is_array($blocks)) return false;
+        $free_count = 0;
+        $extension_count = 0;
+        $extension_types = [];
+        foreach ($blocks as $block) {
+            if (!is_array($block) || !isset($block['type']) || !is_string($block['type'])) return false;
+            $type = $block['type'];
+            if (in_array($type, self::FREE_WIDGETS, true)) {
+                ++$free_count;
+            } else {
+                ++$extension_count;
+                $extension_types[$type] = ($extension_types[$type] ?? 0) + 1;
+            }
+        }
+        // Optional, authoritative read-only validation when the Pro plugin's
+        // schema classes are actually loaded. Never infer that unknown types are Pro.
+        $gallery_pass = 0;
+        $gallery_fail = 0;
+        $gallery_unchecked = 0;
+        $other_external = 0;
+        $can_validate_gallery = class_exists('Sage_Pro_Gallery_Validator')
+            && class_exists('Sage_Pro_Menu_Validator');
+        foreach ($blocks as $block) {
+            if (!is_array($block) || ($block['type'] ?? '') === '') continue;
+            if (in_array($block['type'], self::FREE_WIDGETS, true)) continue;
+            if ($block['type'] !== 'pro-gallery') { ++$other_external; continue; }
+            if (!$can_validate_gallery) { ++$gallery_unchecked; continue; }
+            // Official Pro validator expects decoded JSON objects, not associative arrays.
+            try {
+                $gallery_object = json_decode(wp_json_encode($block));
+                if (is_object($gallery_object) && Sage_Pro_Gallery_Validator::valid($gallery_object)) {
+                    ++$gallery_pass;
+                } else { ++$gallery_fail; }
+            } catch (\Throwable $error) { ++$gallery_fail; }
+        }
+        // Read-only shape check for Free blocks; this is NOT an import approval.
+        // Nested widgets are counted but never silently reclassified as valid.
+        $free_shape_ok = 0;
+        $free_shape_bad = 0;
+        $nested_free = 0;
+        $nested_external = 0;
+        $nested_malformed = 0;
+        foreach ($blocks as $block) {
+            if (!is_array($block) || !isset($block['type']) || !is_string($block['type'])) continue;
+            if (in_array($block['type'], self::FREE_WIDGETS, true)) {
+                try {
+                    if ($this->valid_layout_item($block, false, false)) ++$free_shape_ok;
+                    else ++$free_shape_bad;
+                } catch (\Throwable $error) { ++$free_shape_bad; }
+            }
+            // Only columns/grid contain nested builder blocks in the Free layout schema.
+            // Keep this strictly bounded by the pre-existing valid_layout() limits.
+            if (in_array($block['type'], ['columns', 'grid'], true)) {
+                foreach (($block['columns'] ?? []) as $column) {
+                    if (!is_array($column)) { ++$nested_malformed; continue; }
+                    foreach ($column as $child) {
+                        if (!is_array($child) || !isset($child['type']) || !is_string($child['type'])) {
+                            ++$nested_malformed;
+                        } elseif (in_array($child['type'], self::FREE_WIDGETS, true)) {
+                            ++$nested_free;
+                            try {
+                                if (!$this->valid_layout_item($child, true, false)) ++$nested_malformed;
+                            } catch (\Throwable $error) { ++$nested_malformed; }
+                        } else { ++$nested_external; }
+                    }
+                }
+            }
+        }
+        // Type labels originate from an uploaded file. Never display them directly.
+        // A count, rather than untrusted labels, is enough for safe diagnostics.
+        return [
+            'blocks' => count($blocks),
+            'free' => $free_count,
+            'extension' => $extension_count,
+            'kinds' => count($extension_types),
+            'bytes' => strlen($raw),
+            'sha256' => hash('sha256', $raw),
+            'gallery_pass' => $gallery_pass,
+            'gallery_fail' => $gallery_fail,
+            'gallery_unchecked' => $gallery_unchecked,
+            'other_external' => $other_external,
+            'free_shape_ok' => $free_shape_ok,
+            'free_shape_bad' => $free_shape_bad,
+            'nested_free' => $nested_free,
+            'nested_external' => $nested_external,
+            'nested_malformed' => $nested_malformed,
+        ];
     }
     private function import_notice($id,$message) {
         $this->redirect_notice($id,$message,'import');
@@ -1147,12 +1595,26 @@ class Sage_Page_Builder_Free_Alpha {
         if (!is_string($raw) || strlen($raw) !== $actual_size || strlen($raw) !== $upload['size']) {
             $this->import_notice($id,'Arquivo incompleto ou alterado durante a leitura. Nada foi modificado.');
         }
+        // A mixed layout may be exportable for safekeeping, but not safely
+        // importable through this Free-only restoration endpoint. Distinguish
+        // a structurally readable backup from an import-approved Free layout.
+        // Never create or retain an import confirmation for mixed content.
         if (!$this->valid_layout($raw)) {
-            $rejected=json_decode($raw,true);
-            if (is_array($rejected) && ($rejected['format']??null)==='sage-page-builder-layout-backup') {
-                $this->import_notice($id,'Este é um backup do editor. Use Restaurar backup no editor (com confirmação) na página de origem. Para transferir um layout entre páginas, use o arquivo gerado por Exportar layout JSON. Nada foi modificado.');
+            delete_transient('sage_builder_import_'.get_current_user_id().'_'.$id);
+            $inspection = $this->inspect_mixed_import($raw);
+            if ($inspection !== false) {
+                $this->import_notice($id,
+                    'Inspeção somente leitura: '.$inspection['blocks'].' bloco(s) principal(is), '
+                    .$inspection['free'].' Free e '.$inspection['extension'].' de tipos externos ('.$inspection['kinds'].' tipo(s) distinto(s)). '
+                    .'Arquivo: '.$inspection['bytes'].' bytes; SHA-256: '.$inspection['sha256'].'. '
+                    .'Galeria Pro (validador oficial disponível): '.$inspection['gallery_pass'].' válida(s), '.$inspection['gallery_fail'].' inválida(s); '.$inspection['gallery_unchecked'].' não verificada(s); outros tipos externos: '.$inspection['other_external'].'. '
+                    .'Estrutura dos blocos Free principais: '.$inspection['free_shape_ok'].' compatível(is), '.$inspection['free_shape_bad'].' incompatível(is) com a checagem de formato. '
+                    .'Blocos aninhados: '.$inspection['nested_free'].' Free, '.$inspection['nested_external'].' externos, '.$inspection['nested_malformed'].' malformado(s) identificados. '
+                    .'Esta é uma checagem de estrutura, NÃO uma validação integral dos widgets, anexos, conteúdo ou segurança de restauração. '
+                    .'Importação e restauração de layouts mistos continuam BLOQUEADAS. Nenhuma alteração realizada. '
+                    .'Guarde o JSON e o backup completo do site.');
             }
-            $this->import_notice($id,'JSON inválido, widget Pro ou estrutura incompatível. Nada foi modificado.');
+            $this->import_notice($id,'JSON inválido ou estrutura incompatível. Nada foi modificado.');
         }
         $arr=json_decode($raw,true);
         try {
@@ -1161,7 +1623,11 @@ class Sage_Page_Builder_Free_Alpha {
             $this->import_notice($id,'Dados de bloco malformados. Nada foi modificado.');
         }
         $token=wp_generate_password(24,false,false);
-        set_transient('sage_builder_import_'.get_current_user_id().'_'.$id,['token'=>$token,'raw'=>$raw,'current_hash'=>hash('sha256',$this->current_raw($id))],10*MINUTE_IN_SECONDS);
+        $baseline = (new Sage_Builder_Layout_Storage())->read($id);
+        if (is_wp_error($baseline)) $this->import_notice($id, $baseline->get_error_message());
+        set_transient('sage_builder_import_'.get_current_user_id().'_'.$id,[
+            'token'=>$token,'raw'=>$raw,'current_hash'=>hash('sha256',$baseline['meta_value']),'revision'=>$baseline['revision']
+        ],10*MINUTE_IN_SECONDS);
         $this->import_notice($id,'Arquivo verificado: '.count($arr).' blocos. Para importar, confira e confirme abaixo.');
     }
     public function import_confirm() {
@@ -1179,7 +1645,12 @@ class Sage_Page_Builder_Free_Alpha {
             || !preg_match('/^[a-f0-9]{64}$/', $task['current_hash'])) {
             $this->redirect_notice($id,'Confirmação expirada ou inválida. Envie o arquivo novamente.');
         }
-        $result=$this->write_checked($id,$task['raw'],$task['current_hash']);
+        // Defense in depth: never authorize a mixed Pro layout through the
+        // Free import-confirm path, including stale or forged transients.
+        if (!$this->valid_layout($task['raw'])) {
+            $this->redirect_notice($id,'Importação de layouts mistos Free + Pro indisponível. Nada foi modificado.');
+        }
+        $result=$this->write_checked($id,$task['raw'],$task['current_hash'],$task['revision'] ?? null);
         $this->redirect_notice($id,$result==='OK'?'Importação concluída. Backup anterior preservado.':$result);
     }
     public function restore_backup() {
@@ -1201,12 +1672,15 @@ class Sage_Page_Builder_Free_Alpha {
         $match=null;
         foreach (array_reverse($rows) as $row) if (is_array($row) && isset($row['hash'],$row['data']) && is_string($row['hash']) && is_string($row['data']) && hash_equals($row['hash'],$selected) && hash_equals(hash('sha256',$row['data']),$selected)) {$match=$row; break;}
         if (!$match) $this->redirect_notice($id,'Backup não encontrado ou inválido.');
-        $result=$this->write_checked($id,$match['data'],$expected);
+        $revision = filter_input(INPUT_POST, 'current_revision', FILTER_UNSAFE_RAW);
+        $result=$this->write_checked($id,$match['data'],$expected,$revision);
         $this->redirect_notice($id,$result==='OK'?'Backup restaurado. A versão anterior também foi preservada.':$result);
     }
     private function backup_panel($id) {
         $action=esc_url(admin_url('admin-post.php'));
-        $hash=hash('sha256',$this->current_raw($id));
+        $baseline = (new Sage_Builder_Layout_Storage())->read($id);
+        $hash = is_wp_error($baseline) ? '' : hash('sha256',$baseline['meta_value']);
+        $revision = is_wp_error($baseline) ? '' : $baseline['revision'];
         echo '<div class="sage-i18n-backup"><hr><h2>Segurança do layout — v1.6.5</h2>';
         $key='sage_builder_notice_'.get_current_user_id().'_'.$id;
         $notice=get_transient($key);
@@ -1223,7 +1697,6 @@ class Sage_Page_Builder_Free_Alpha {
         submit_button('Exportar layout JSON','secondary','submit',false);
         echo '</form>';
         echo '<div id="sage-layout-import" style="scroll-margin-top:24px"><h3>Importar layout</h3><p>O arquivo será verificado antes de habilitar a confirmação. Limite: 1 MB. Importar substitui o layout desta página, após backup.</p>';
-        echo '<p>Selecione um arquivo gerado por <strong>Exportar layout JSON</strong>. O botão <strong>Baixar backup do layout (JSON)</strong> gera outro formato, destinado a <strong>Restaurar backup no editor (com confirmação)</strong> na página de origem. Restaurar no editor exige salvar depois para gravar no WordPress.</p>';
         if (is_string($notice) && $notice !== '') {
             echo '<div role="status" aria-live="polite" style="padding:10px 12px;margin:10px 0;background:#f0f6fc;border-left:4px solid #2271b1;max-width:640px"><strong>Resultado da verificação:</strong> '.esc_html($notice).'</div>';
         }
@@ -1238,6 +1711,7 @@ class Sage_Page_Builder_Free_Alpha {
             && is_string($pending['raw']) && strlen($pending['raw']) <= 1048576
             && is_string($pending['token']) && $pending['token'] !== ''
             && $this->valid_layout($pending['raw'])
+            && ($pending['revision'] ?? null) === $revision
             && hash_equals($pending['current_hash'], $hash)) {
             echo '<p><strong>Arquivo pronto:</strong> '.count(json_decode($pending['raw'],true)).' blocos. Confirme a substituição somente se esta for a página certa.</p>';
             // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $action is generated via esc_url(admin_url('admin-post.php')).
@@ -1254,11 +1728,23 @@ class Sage_Page_Builder_Free_Alpha {
                 || !is_string($row['data']) || !is_string($row['hash'])
                 || !preg_match('/^[a-f0-9]{64}$/', $row['hash'])
                 || !hash_equals(hash('sha256', $row['data']), $row['hash'])
-                || !$this->valid_layout($row['data'])) continue;
-            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $action is generated via esc_url(admin_url('admin-post.php')).
-        echo '<form method="post" action="'.esc_url($action).'" style="margin:8px 0"><input type="hidden" name="action" value="sage_builder_restore"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="backup_hash" value="'.esc_attr($row['hash']).'"><input type="hidden" name="current_hash" value="'.esc_attr($hash).'">';
+                || !$this->valid_layout($row['data'], true)) continue;
+            // Display mixed Free + Pro snapshots without exposing a restore action
+            // that currently only accepts strictly Free layouts. Content remains
+            // escaped and is never injected into the editor from this listing.
+            $free_only = $this->valid_layout($row['data']);
+            $decoded = json_decode($row['data'], true);
+            $created = isset($row['created']) && is_scalar($row['created'])
+                ? (string)$row['created'] : 'Data indisponível';
+            $summary = $created.' — '.count($decoded).' blocos';
+            if (!$free_only) {
+                echo '<p class="sage-history-readonly">'.esc_html($summary).' — <strong>Layout misto Free + Pro: somente consulta; restauração indisponível nesta versão.</strong></p>';
+                continue;
+            }
+            // Only the strictly validated Free format gets a restore form.
+            echo '<form method="post" action="'.esc_url($action).'" style="margin:8px 0"><input type="hidden" name="action" value="sage_builder_restore"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="backup_hash" value="'.esc_attr($row['hash']).'"><input type="hidden" name="current_hash" value="'.esc_attr($hash).'"><input type="hidden" name="current_revision" value="'.esc_attr($revision).'">';
             wp_nonce_field('sage_builder_restore_'.$id);
-            echo '<span>'.esc_html(isset($row['created']) && is_scalar($row['created']) ? (string)$row['created'] : 'Data indisponível').' — '.count(json_decode($row['data'],true)).' blocos </span> ';
+            echo '<span>'.esc_html($summary).' </span> ';
             submit_button('Restaurar esta versão','secondary','submit',false,['data-sage-confirm-restore'=>'1']);
             echo '</form>';
         }
@@ -1369,6 +1855,158 @@ class Sage_Page_Builder_Free_Alpha {
                 }
                 $html.='<div class="sage-social-links">'.$links.'</div></div>';
                 return $html;
+            case 'sitelogo':
+                // Respect the site's Custom Logo, not a manually supplied URL.
+                $width = min(600, max(40, (int)($item['logoWidth'] ?? 180)));
+                $align = in_array(($item['logoAlign'] ?? ''), ['left', 'center', 'right'], true) ? $item['logoAlign'] : 'left';
+                $link_home = !array_key_exists('logoLinkHome', $item) || !empty($item['logoLinkHome']);
+                $logo_id = (int) get_theme_mod('custom_logo', 0);
+                $site_name = (string) get_bloginfo('name');
+                if ($logo_id > 0 && wp_attachment_is_image($logo_id)) {
+                    $logo = wp_get_attachment_image($logo_id, 'full', false, [
+                        'class' => 'sage-free-site-logo-image',
+                        'alt' => $site_name,
+                        'style' => 'max-width:100%;height:auto;width:'. $width .'px',
+                        'loading' => 'lazy',
+                    ]);
+                } else {
+                    // Text fallback ensures the widget never displays a broken image.
+                    $logo = '<span class="sage-free-site-logo-fallback">'.esc_html($site_name !== '' ? $site_name : __('Home', 'sageenglish-website-builder')).'</span>';
+                }
+                // translators: %s: Name of the WordPress site linked by the logo.
+                $body = $link_home ? '<a href="'.esc_url(home_url('/')).'" aria-label="'.esc_attr(sprintf(__('Go to %s home page', 'sageenglish-website-builder'), $site_name)).'">'.$logo.'</a>' : $logo;
+                return '<div class="sage-free-site-logo sage-free-site-logo-'.esc_attr($align).'"'.$style.'>'.$body.'</div>';
+            case 'breadcrumbs':
+                // Build ancestry from WordPress, never from untrusted layout URLs.
+                $page_id = (int) get_queried_object_id();
+                if (!$page_id || get_post_type($page_id) !== 'page') $page_id = (int) get_the_ID();
+                if (!$page_id || get_post_type($page_id) !== 'page') return '';
+                $post = get_post($page_id);
+                if (!$post) return '';
+                $show_home = !array_key_exists('crumbShowHome', $item) || !empty($item['crumbShowHome']);
+                $show_current = !array_key_exists('crumbShowCurrent', $item) || !empty($item['crumbShowCurrent']);
+                $separator_type = in_array(($item['crumbSeparator'] ?? ''), ['slash','chevron','dot'], true)
+                    ? $item['crumbSeparator'] : 'chevron';
+                $separator_symbol = ['slash'=>'/', 'chevron'=>'›', 'dot'=>'·'][$separator_type];
+                $crumbs = [];
+                if ($show_home) {
+                    $home_label = isset($item['crumbHomeLabel']) && is_string($item['crumbHomeLabel'])
+                        ? sanitize_text_field(substr($item['crumbHomeLabel'], 0, 80)) : '';
+                    if ($home_label === '') $home_label = __('Home', 'sageenglish-website-builder');
+                    $crumbs[] = '<li><a href="'.esc_url(home_url('/')).'">'.esc_html($home_label).'</a></li>';
+                }
+                $ancestors = array_reverse(array_slice((array) get_post_ancestors($page_id), 0, 20));
+                foreach ($ancestors as $ancestor_id) {
+                    if (get_post_type($ancestor_id) !== 'page' || get_post_status($ancestor_id) !== 'publish') continue;
+                    $url = get_permalink($ancestor_id);
+                    $title = get_the_title($ancestor_id);
+                    if (!$url || !is_string($title)) continue;
+                    $crumbs[] = '<li><a href="'.esc_url($url).'">'.esc_html($title).'</a></li>';
+                }
+                if ($show_current) {
+                    $title = get_the_title($page_id);
+                    $crumbs[] = '<li><span aria-current="page">'.esc_html(is_string($title) ? $title : '').'</span></li>';
+                }
+                if (!$crumbs) return '';
+                $items_html = implode('<li class="sage-crumb-separator" aria-hidden="true">'.esc_html($separator_symbol).'</li>', $crumbs);
+                return '<nav class="sage-free-breadcrumbs" aria-label="'.esc_attr__('Breadcrumb', 'sageenglish-website-builder').'"'.$style.'><ol>'.$items_html.'</ol></nav>';
+            case 'blockquote':
+                $text = sanitize_text_field(substr((string)($item['quoteText'] ?? ''), 0, 2500));
+                $author = sanitize_text_field(substr((string)($item['quoteAuthor'] ?? ''), 0, 150));
+                $source = sanitize_text_field(substr((string)($item['quoteSource'] ?? ''), 0, 180));
+                $variant = in_array(($item['quoteStyle'] ?? ''), ['plain', 'border', 'card'], true) ? $item['quoteStyle'] : 'border';
+                $align = in_array(($item['quoteAlign'] ?? ''), ['left', 'center', 'right'], true) ? $item['quoteAlign'] : 'left';
+                $color = sanitize_hex_color((string)($item['quoteColor'] ?? '#2563eb')) ?: '#2563eb';
+                if ($text === '') return '';
+                $html = '<figure class="sage-free-quote sage-free-quote-'.esc_attr($variant).' sage-free-quote-align-'.esc_attr($align).'" style="--sage-quote-accent:'.esc_attr($color).'"'. $style . '>';
+                $html .= '<blockquote><p>'.esc_html($text).'</p></blockquote>';
+                if ($author !== '' || $source !== '') {
+                    $html .= '<figcaption>';
+                    if ($author !== '') $html .= '<span class="sage-free-quote-author">'.esc_html($author).'</span>';
+                    if ($source !== '') $html .= '<cite>'.esc_html($source).'</cite>';
+                    $html .= '</figcaption>';
+                }
+                return $html.'</figure>';
+            case 'simpletable':
+                $raw = is_string($item['tableData'] ?? null) ? substr($item['tableData'], 0, 16000) : '';
+                $lines = array_slice(preg_split('/\r\n|\r|\n/', $raw), 0, 20);
+                $rows = [];
+                foreach ($lines as $line) {
+                    $cells = array_slice(explode("\t", $line), 0, 8);
+                    $rows[] = array_map(static function ($cell) {
+                        return sanitize_text_field(substr((string) $cell, 0, 250));
+                    }, $cells);
+                }
+                if (!count($rows) || (count($rows) === 1 && count($rows[0]) === 1 && $rows[0][0] === '')) {
+                    return '<p class="sage-table-empty">'.esc_html__('Add table rows in the editor.', 'sageenglish-website-builder').'</p>';
+                }
+                $caption = sanitize_text_field(substr((string) ($item['tableCaption'] ?? ''), 0, 180));
+                $header = !array_key_exists('tableHeader', $item) || !empty($item['tableHeader']);
+                $striped = !empty($item['tableStriped']);
+                $html = '<div class="sage-simple-table-wrap'.($striped ? ' sage-simple-table-striped' : '').'"'.$style.'><table class="sage-simple-table">';
+                if ($caption !== '') $html .= '<caption>'.esc_html($caption).'</caption>';
+                foreach ($rows as $index => $cells) {
+                    if ($index === 0 && $header) $html .= '<thead>';
+                    if ($index === 1 && $header) $html .= '<tbody>';
+                    if ($index === 0 && !$header) $html .= '<tbody>';
+                    $html .= '<tr>';
+                    foreach ($cells as $cell) {
+                        $tag = ($index === 0 && $header) ? 'th' : 'td';
+                        $html .= '<'.$tag.($tag === 'th' ? ' scope="col"' : '').'>'.esc_html($cell).'</'.$tag.'>';
+                    }
+                    $html .= '</tr>';
+                    if ($index === 0 && $header) $html .= '</thead>';
+                }
+                if (!$header || count($rows) > 1) $html .= '</tbody>';
+                return $html.'</table></div>';
+            case 'imagecompare':
+                $before = esc_url((string)($item['compareBefore'] ?? ''), ['http','https']);
+                $after = esc_url((string)($item['compareAfter'] ?? ''), ['http','https']);
+                if (!$before || !$after) return '<p class="sage-compare-missing">'.esc_html__('Select two images to compare.', 'sageenglish-website-builder').'</p>';
+                $before_alt = sanitize_text_field((string)($item['compareBeforeAlt'] ?? ''));
+                $after_alt = sanitize_text_field((string)($item['compareAfterAlt'] ?? ''));
+                $before_label = sanitize_text_field((string)($item['compareBeforeLabel'] ?? 'Before'));
+                $after_label = sanitize_text_field((string)($item['compareAfterLabel'] ?? 'After'));
+                $pos = min(100, max(0, (int)($item['comparePosition'] ?? 50)));
+                $orientation = ($item['compareOrientation'] ?? '') === 'vertical' ? 'vertical' : 'horizontal';
+                $a11y = sprintf(
+                    /* translators: 1: first image label, 2: second image label */
+                    __('Image comparison: %1$s and %2$s', 'sageenglish-website-builder'),
+                    $before_label, $after_label
+                );
+                $markup = '<div class="sage-image-compare" data-sage-compare="1" data-orientation="'.esc_attr($orientation).'" style="'.esc_attr('--sage-compare-pos:'.$pos.'%;'.implode(';', $styles)).'">';
+                $markup .= '<div class="sage-image-compare-scene">';
+                $markup .= '<img class="sage-compare-image sage-compare-after" src="'.$after.'" alt="'.esc_attr($after_alt).'" loading="lazy" decoding="async">';
+                $markup .= '<img class="sage-compare-image sage-compare-before" src="'.$before.'" alt="'.esc_attr($before_alt).'" loading="lazy" decoding="async">';
+                $markup .= '<span class="sage-compare-caption sage-compare-caption-before" aria-hidden="true">'.esc_html($before_label).'</span>';
+                $markup .= '<span class="sage-compare-caption sage-compare-caption-after" aria-hidden="true">'.esc_html($after_label).'</span>';
+                $markup .= '<span class="sage-compare-divider" aria-hidden="true"><span class="sage-compare-handle">↔</span></span>';
+                $markup .= '</div>';
+                $markup .= '<label class="sage-compare-control-label">'.esc_html($a11y)
+                    .'<input class="sage-compare-slider" type="range" min="0" max="100" step="1" value="'.esc_attr($pos).'"'
+                    .' aria-label="'.esc_attr($a11y).'" aria-valuetext="'.esc_attr($pos.'%').'"></label>';
+                return $markup.'</div>';
+            case 'starrating':
+                $scale = in_array((int) ($item['ratingScale'] ?? 5), [5, 10], true) ? (int) ($item['ratingScale'] ?? 5) : 5;
+                $score = isset($item['ratingScore']) && is_numeric($item['ratingScore']) ? min($scale, max(0, (float) $item['ratingScore'])) : 4.5;
+                $score = round($score * 2) / 2;
+                $score_text = number_format($score, 1, '.', '');
+                $label = sanitize_text_field((string) ($item['ratingLabel'] ?? ''));
+                $a11y = ($label !== '' ? $label . ': ' : '') . $score_text . ' / ' . $scale;
+                $color = sanitize_hex_color((string) ($item['ratingColor'] ?? '#e5ab22')) ?: '#e5ab22';
+                $size = min(48, max(16, (int) ($item['ratingSize'] ?? 28)));
+                $show_value = !array_key_exists('ratingShowValue', $item) || !empty($item['ratingShowValue']);
+                $stars = '';
+                for ($i = 0; $i < $scale; $i++) {
+                    $fraction = min(1, max(0, $score - $i));
+                    $fill_width = (int) round($fraction * 100);
+                    $stars .= '<span aria-hidden="true" style="position:relative;display:inline-block;font-size:'.esc_attr($size).'px;line-height:1;color:#9ca3af">☆<span style="position:absolute;left:0;top:0;width:'.esc_attr($fill_width).'%;height:100%;overflow:hidden;white-space:nowrap;color:'.esc_attr($color).'">★</span></span>';
+                }
+                return '<div class="sage-builder-star-rating"'.$style.' role="img" aria-label="'.esc_attr($a11y).'">'
+                    .($label !== '' ? '<span class="sage-rating-label" aria-hidden="true">'.esc_html($label).'</span> ' : '')
+                    .'<span class="sage-rating-stars">'.$stars.'</span>'
+                    .($show_value ? ' <span class="sage-rating-value" aria-hidden="true">'.esc_html($score_text.' / '.$scale).'</span>' : '')
+                    .'</div>';
             case 'iconlist':
                 $lines=preg_split('/\r\n|\r|\n/',(string)($item['iconListItems']??''));
                 $symbols=['check'=>'✓','star'=>'★','arrow'=>'➜','heart'=>'♥'];
@@ -1635,7 +2273,7 @@ class Sage_Page_Builder_Free_Alpha {
         if (is_file($base . 'front.css')) {
             wp_enqueue_style('sage-builder-front', $url . 'front.css', [], filemtime($base . 'front.css'));
         }
-        foreach (['entrance', 'column-video-align'] as $asset) {
+        foreach (['entrance', 'column-video-align', 'image-compare'] as $asset) {
             if (is_file($base . $asset . '.js')) {
                 wp_enqueue_script('sage-builder-' . $asset, $url . $asset . '.js', [], filemtime($base . $asset . '.js'), true);
             }
@@ -1700,21 +2338,26 @@ add_action('wp_enqueue_scripts', function () {
         // Assim a otimizacao de assets nao deixa blocos existentes sem CSS/JS.
         $uses_sage_block = $page instanceof WP_Post && has_block('sage/builder', $page);
         $has_sage_layout = $page_id > 0 && metadata_exists('post', $page_id, '_sage_builder_layout');
-        // Elementor stores shortcode widgets in its own metadata rather than post_content.
-        $elementor_data = $page_id > 0 ? get_post_meta($page_id, '_elementor_data', true) : '';
-        $uses_sage_shortcode = $page instanceof WP_Post && (
-            has_shortcode($page->post_content, 'sage_page') ||
-            (is_string($elementor_data) && has_shortcode($elementor_data, 'sage_page'))
-        );
-        $is_sage_page = $uses_sage_shortcode || $uses_sage_block || ($page instanceof WP_Post && $page->post_type === 'page' && $has_sage_layout);
+        $is_sage_page = $uses_sage_block || ($page instanceof WP_Post && $page->post_type === 'page' && $has_sage_layout);
     }
     if (!$is_sage_page) return;
-    Sage_Page_Builder_Free_Alpha::enqueue_front_assets();
-});
-// A template may first invoke the shortcode after wp_head (including Elementor templates).
-// Print only our queued, still-unprinted stylesheet through the WordPress styles API.
-add_action('wp_footer', function () {
-    if (wp_style_is('sage-builder-front', 'enqueued') && !wp_style_is('sage-builder-front', 'done')) {
-        wp_print_styles(['sage-builder-front']);
+    $base = plugin_dir_path(__FILE__) . 'assets/';
+    $url = plugin_dir_url(__FILE__) . 'assets/';
+    $add_style = static function ($handle, $file) use ($base, $url) {
+        if (is_file($base . $file)) {
+            wp_enqueue_style($handle, $url . $file, [], filemtime($base . $file));
+        }
+    };
+    $add_script = static function ($handle, $file, $footer = true) use ($base, $url) {
+        if (is_file($base . $file)) {
+            wp_enqueue_script($handle, $url . $file, [], filemtime($base . $file), $footer);
+        }
+    };
+    $add_style('sage-builder-front', 'front.css');
+    if ($is_sage_page) {
+        // Free front-end assets only; Pro owns its own widget scripts.
+        $add_script('sage-builder-entrance', 'entrance.js');
+        $add_script('sage-builder-column-video-align', 'column-video-align.js');
+        $add_script('sage-builder-image-compare', 'image-compare.js');
     }
-}, 5);
+});

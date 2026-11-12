@@ -19,6 +19,12 @@
     'iconbox',
     'iconlist',
     'socialicons',
+    'starrating',
+    'imagecompare',
+    'simpletable',
+    'blockquote',
+    'breadcrumbs',
+    'sitelogo',
     'sidebar_drawer',
   ]);
   let items = [],
@@ -58,7 +64,23 @@
     iconbox: 'Caixa de ícone',
     iconlist: 'Lista de ícones',
     socialicons: 'Ícones sociais',
+    starrating: 'Avaliação por Estrelas',
+    imagecompare: 'Comparação de Imagens',
+    simpletable: 'Tabela Simples',
+    blockquote: 'Citações',
+    breadcrumbs: 'Breadcrumbs',
+    sitelogo: 'Logotipo do Site',
     sidebar_drawer: 'Sidebar Recolhível',
+    pricing: 'Tabela de Preços',
+    accordion: 'Sanfona',
+    tabs: 'Abas',
+    testimonial: 'Depoimento',
+    notice: 'Aviso',
+    progress: 'Barra de Progresso',
+    counter: 'Contador',
+    navmenu: 'Menu de Navegação',
+    'pro-gallery': 'Galeria de Imagens Pro',
+    cta: 'Chamada para Ação (CTA)',
   };
   function sageDrawerIcons() {
     return {
@@ -579,10 +601,284 @@
     if (b.sidebarDesign === 'cards') sageDrawerCardRanges(panel, b);
   }
   let selected = -1,
+    selectedExtensionPath = null,
+    extensionSession = null,
     device = 'desktop',
     history = [],
     future = [];
-  const snapshot = () => JSON.stringify(items);
+  // Keep operation identities outside the layout JSON. Indexes refer to the saved hash.
+  const pricingOrigins = new WeakMap();
+  const deletedPricing = new Set();
+  const deletedCellPricing = new Map();
+  const structuredTypes = ['accordion', 'tabs', 'cta', 'testimonial', 'notice', 'progress', 'counter', 'navmenu', 'pro-gallery'];
+  const structuredKey = type => ({ navmenu: 'menu', 'pro-gallery': 'gallery' }[type] || type);
+  const deletedStructured = new Map();
+  let pricingCell = null;
+  function layoutEntries(layout) {
+    const entries = [];
+    layout.forEach((item, index) => {
+      entries.push([item, [index]]);
+      if (['columns', 'grid'].includes(item?.type) && Array.isArray(item.columns)) {
+        item.columns.forEach((children, cell) => {
+          if (Array.isArray(children)) children.forEach((child, block) => entries.push([child, [index, cell, block]]));
+        });
+      }
+    });
+    return entries;
+  }
+  function itemAtPath(layout, path) {
+    return path.length === 1 ? layout[path[0]] : layout[path[0]]?.columns?.[path[1]]?.[path[2]];
+  }
+  const initialPricingLayout = JSON.parse(JSON.stringify(items));
+  layoutEntries(items).forEach(([item, path]) => {
+    if (item?.type === 'pricing') pricingOrigins.set(item, path.length === 1
+      ? { action: 'original', index: path[0] } : { action: 'original', path });
+    if (structuredTypes.includes(item?.type) && sageExtension(item)?.valid(item))
+      pricingOrigins.set(item, { action: 'original', path });
+    if (['columns', 'grid'].includes(item?.type)) pricingOrigins.set(item, { action: 'container', index: path[0] });
+  });
+  // Card identity belongs to the editor session, independent of pricing provenance.
+  const historyCardIds = new WeakMap();
+  let nextHistoryCardId = 0;
+  function historyCardId(item) {
+    if (!item || typeof item !== 'object') return null;
+    if (!historyCardIds.has(item)) historyCardIds.set(item, ++nextHistoryCardId);
+    return historyCardIds.get(item);
+  }
+  function historySelection() {
+    const path = selectedExtensionPath || [selected];
+    return historyCardId(itemAtPath(items, path));
+  }
+  const snapshotState = () => ({
+    items,
+    cards: layoutEntries(items).map(([item, path]) => [path, historyCardId(item), pricingOrigins.get(item)]),
+    selection: historySelection(),
+    deleted: [...deletedPricing],
+    deletedCells: [...deletedCellPricing],
+    pricingCell,
+    deletedStructured: [...deletedStructured],
+  });
+  const snapshot = () => JSON.stringify(snapshotState());
+  function restoreSnapshot(raw, preferred = null) {
+    const state = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    items = state.items;
+    const target = preferred ?? state.selection;
+    selected = -1;
+    selectedExtensionPath = null;
+    for (const [path, id, origin] of state.cards) {
+      if (id === null) continue;
+      const item = itemAtPath(items, path);
+      historyCardIds.set(item, id);
+      if (origin) pricingOrigins.set(item, origin);
+      if (id === target) {
+        selected = path[0];
+        if (sageExtension(item)) selectedExtensionPath = path;
+      }
+    }
+    deletedPricing.clear();
+    state.deleted.forEach(index => deletedPricing.add(index));
+    deletedCellPricing.clear();
+    state.deletedCells.forEach(([key, path]) => deletedCellPricing.set(key, path));
+    pricingCell = state.pricingCell;
+    deletedStructured.clear();
+    state.deletedStructured.forEach(([key, value]) => deletedStructured.set(key, value));
+  }
+  function pricingOperations() {
+    const operations = [...deletedPricing].map(index => ({ action: 'delete', index }));
+    deletedCellPricing.forEach(path => operations.push({ action: 'delete', path }));
+    layoutEntries(items).forEach(([item]) => {
+      const origin = pricingOrigins.get(item);
+      if (item.type !== 'pricing' || !origin || origin.action === 'container') return;
+      const { action, path } = origin;
+      if (action === 'insert') operations.push(path ? { action, path, item } : { action, item });
+      if (action === 'duplicate') operations.push(path ? { action, path, item } : origin);
+      if (action === 'original' && path && JSON.stringify(item) !== JSON.stringify(itemAtPath(initialPricingLayout, path)))
+        operations.push({ action: 'edit', path, item });
+    });
+    return operations;
+  }
+  function structuredOperations(type) {
+    const operations = [...deletedStructured.values()].filter(entry => entry.type === type)
+      .map(({ path }) => ({ action: 'delete', path }));
+    layoutEntries(items).forEach(([item]) => {
+      const origin = pricingOrigins.get(item);
+      if (item.type !== type || !origin) return;
+      const { action, path } = origin;
+      if (action === 'insert') operations.push({ action, path, item });
+      if (action === 'duplicate') operations.push({ action, path });
+      if (action === 'original' && JSON.stringify(item) !== JSON.stringify(itemAtPath(initialPricingLayout, path)))
+        operations.push({ action: 'edit', path, item });
+    });
+    return operations;
+  }
+  const hasStructuredOperations = () => structuredTypes.some(type => structuredOperations(type).length);
+  function projectStructured(operations) {
+    const layout = clone(initialPricingLayout);
+    const groups = new Map();
+    for (const operation of operations) {
+      const parent = operation.action === 'insert' ? operation.path : operation.path.slice(0, -1);
+      const key = JSON.stringify(parent);
+      if (!groups.has(key)) groups.set(key, { parent, commands: [] });
+      groups.get(key).commands.push(operation);
+    }
+    function apply(blocks, commands) {
+      return blocks.flatMap((block, index) => {
+        const matching = commands.filter(command => command.action !== 'insert' && command.path.at(-1) === index);
+        const edit = matching.find(command => command.action === 'edit');
+        const remaining = matching.some(command => command.action === 'delete') ? [] : [edit?.item ?? block];
+        return remaining.concat(matching.filter(command => command.action === 'duplicate').map(() => block));
+      }).concat(commands.filter(command => command.action === 'insert').map(command => command.item));
+    }
+    groups.forEach(({ parent, commands }) => {
+      if (parent.length) {
+        const [container, cell] = parent;
+        layout[container].columns[cell] = apply(layout[container].columns[cell], commands);
+      }
+    });
+    return groups.has('[]') ? apply(layout, groups.get('[]').commands) : layout;
+  }
+  function structuredReady(type, path = []) {
+    if (!structuredSaveAvailable(type) || pricingOperations().length
+      || structuredTypes.some(other => other !== type && structuredOperations(other).length)
+      || JSON.stringify(projectStructured(structuredOperations(type))) !== JSON.stringify(items)) return false;
+    if (!path.length) return true;
+    const [container, cell] = path;
+    const parent = items[container];
+    return pricingOrigins.get(parent)?.index === container
+      && Array.isArray(initialPricingLayout[container]?.columns?.[cell])
+      && (parent.type !== 'grid' || cell < Math.min(4, Math.max(2, Number(parent.gridCols ?? 2)))
+        * Math.min(3, Math.max(1, Number(parent.gridRows ?? 2))));
+  }
+  const structuredPendingMessage = 'Salve ou desfaça as alterações pendentes antes de editar este widget Pro.';
+  function structuredAction(type, action, path) {
+    const parent = action === 'insert' ? path : path.slice(0, -1);
+    if (!structuredReady(type, parent)) return alert(structuredPendingMessage);
+    const blocks = parent.length ? items[parent[0]].columns[parent[1]] : items;
+    const index = action === 'insert' ? blocks.length : path.at(-1);
+    const item = blocks[index];
+    const origin = pricingOrigins.get(item);
+    if (action !== 'insert' && (!origin || item?.type !== type)) return;
+    if (action === 'duplicate' && origin.action === 'original'
+      && JSON.stringify(item) !== JSON.stringify(itemAtPath(initialPricingLayout, origin.path)))
+      return alert('Salve ou desfaça a edição antes de duplicar este widget.');
+    const limit = parent.length ? 25 : 150;
+    if (action !== 'delete' && (blocks.length >= limit || structuredOperations(type).length >= 150))
+      return alert('Limite de elementos ou operações atingido.');
+    if (action === 'delete' && origin.action === 'original'
+      && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))
+      && structuredOperations(type).length >= 150) return alert('Limite de operações atingido.');
+    const deletionMessage = {
+      accordion: 'Excluir esta Sanfona?',
+      tabs: 'Excluir este widget de Abas?',
+      testimonial: 'Excluir este Depoimento?',
+      notice: 'Excluir este Aviso?',
+      progress: 'Excluir esta Barra de Progresso?',
+      counter: 'Excluir este Contador?',
+      navmenu: 'Excluir este Menu de Navegação?',
+      'pro-gallery': 'Excluir esta Galeria de Imagens Pro?',
+      cta: 'Excluir esta Chamada para Ação?'
+    };
+    if (action === 'delete' && !confirm(deletionMessage[type])) return;
+    remember();
+    if (action === 'delete') {
+      if (origin.action === 'original') deletedStructured.set(JSON.stringify(origin.path), { type, path: origin.path });
+      blocks.splice(index, 1);
+      selected = -1;
+      selectedExtensionPath = null;
+    } else {
+      const append = action === 'insert' || origin.action === 'insert';
+      const copy = action === 'insert' ? { type, ...sageExtension({ type }).read({}) } : clone(item);
+      const position = append ? blocks.length : index + 1;
+      pricingOrigins.set(copy, append ? { action: 'insert', path: parent.slice() } : { action: 'duplicate', path: origin.path });
+      blocks.splice(position, 0, copy);
+      selectedExtensionPath = [...parent, position];
+      selected = selectedExtensionPath[0];
+    }
+    draw();
+    if (selectedExtensionPath) focusStructuredSelection();
+    else root.querySelector('.sage-palette-search')?.focus();
+  }
+  function focusStructuredSelection() {
+    const control = root.querySelector('.sage-pro-accordion-controls input:enabled, .sage-pro-accordion-controls textarea:enabled, .sage-pro-tabs-controls input:enabled, .sage-pro-tabs-controls textarea:enabled, .sage-pro-cta-controls input:enabled, .sage-pro-testimonial-controls textarea:enabled, .sage-pro-notice-controls input:enabled, .sage-pro-progress-controls input:enabled, .sage-pro-counter-controls input:enabled, .sage-pro-menu-controls select:enabled, .sage-pro-gallery-controls input:enabled');
+    const preview = root.querySelector('[data-sage-extension-path="' + CSS.escape(JSON.stringify(selectedExtensionPath)) + '"]');
+    (control || preview?.parentElement)?.focus({ preventScroll: true });
+  }
+
+  function projectCellPricing(operations) {
+    const layout = clone(initialPricingLayout);
+    const affected = new Map();
+    for (const command of operations) {
+      if (!command.path) return null;
+      const [container, cell] = command.path;
+      const key = JSON.stringify([container, cell]);
+      if (!affected.has(key)) affected.set(key, []);
+      affected.get(key).push(command);
+    }
+    for (const commands of affected.values()) {
+      const [container, cell] = commands[0].path;
+      const original = initialPricingLayout[container].columns[cell];
+      const children = [];
+      original.forEach((item, index) => {
+        const targeting = commands.filter(command => command.path[2] === index);
+        if (!targeting.some(command => command.action === 'delete'))
+          children.push(targeting.find(command => command.action === 'edit')?.item ?? item);
+        targeting.filter(command => command.action === 'duplicate').forEach(command => children.push(command.item));
+      });
+      commands.filter(command => command.action === 'insert').forEach(command => children.push(command.item));
+      layout[container].columns[cell] = children;
+    }
+    return layout;
+  }
+  function cellPricingReady(path, explain = false) {
+    if (!path || !sagePricingSaveAvailable() || hasStructuredOperations()) return false;
+    const [container, cell] = path;
+    const parent = items[container];
+    const saved = initialPricingLayout[container];
+    const operations = pricingOperations();
+    const ready = pricingOrigins.get(parent)?.index === container
+      && Array.isArray(saved?.columns?.[cell]) && Array.isArray(parent?.columns?.[cell])
+      && (saved.type !== 'grid' || cell < Math.min(4, Math.max(2, Number(saved.gridCols ?? 2)))
+        * Math.min(3, Math.max(1, Number(saved.gridRows ?? 2))))
+      && JSON.stringify(projectCellPricing(operations)) === JSON.stringify(items);
+    if (!ready && explain) alert('Salve ou desfaça as outras alterações antes de operar nesta célula.');
+    return ready;
+  }
+  const containsPro = children => Array.isArray(children) && children.some(child => !SAGE_FREE_WIDGET_TYPES.has(child?.type));
+  const protectsPro = item => ['columns', 'grid'].includes(item?.type) && Array.isArray(item.columns) && item.columns.some(containsPro);
+  function duplicatePricing(item) {
+    const origin = pricingOrigins.get(item);
+    const copy = clone(item);
+    pricingOrigins.set(copy, origin.path
+      ? { action: origin.action === 'insert' ? 'insert' : 'duplicate', path: origin.path }
+      : origin.action === 'insert' ? { action: 'insert' } : { action: 'duplicate', index: origin.index });
+    return copy;
+  }
+  function deletePricing(item) {
+    const origin = pricingOrigins.get(item);
+    if (origin?.action !== 'original') return;
+    if (origin.path) deletedCellPricing.set(JSON.stringify(origin.path), origin.path);
+    else deletedPricing.add(origin.index);
+  }
+  function pricingOperationLimit() {
+    if (pricingOperations().length < 150) return false;
+    alert('Limite de 150 operações de Tabela de Preços por salvamento atingido.');
+    return true;
+  }
+  function applyHistory(from, to, command) {
+    if (!from.length) return;
+    const current = snapshotState();
+    to.push(JSON.stringify(current));
+    const target = JSON.parse(from.pop());
+    if (!refreshPricingHistory(current, target)) {
+      restoreSnapshot(target, current.selection);
+      draw();
+    }
+    const alternate = command === 'undo' ? 'redo' : 'undo';
+    const focusTarget = root.querySelector('[data-sage-history="' + command + '"]:enabled')
+      || root.querySelector('[data-sage-history="' + alternate + '"]:enabled')
+      || root.querySelector('.sage-quick-preview-trigger');
+    focusTarget?.focus({ preventScroll: true });
+  }
   function remember() {
     history.push(snapshot());
     if (history.length > 40) history.shift();
@@ -620,7 +916,7 @@
     let idx = Math.min(to[to.length - 1], dest.length);
     if (origin === dest && from[from.length - 1] < idx) idx--;
     dest.splice(idx, 0, obj);
-    selected = -1;
+    selected = -1; selectedExtensionPath = null; extensionSession = null;
     draw();
     sync();
     showDragNotice();
@@ -726,7 +1022,7 @@
     if (!SAGE_FREE_WIDGET_TYPES.has(source[sourceIndex]?.type)) return;
     remember();
     columns[targetColumn].push(source.splice(sourceIndex, 1)[0]);
-    selected = -1;
+    selected = -1; selectedExtensionPath = null; extensionSession = null;
     draw();
     sync();
     showDragNotice();
@@ -742,7 +1038,7 @@
     remember();
     const element = column.splice(childIndex, 1)[0];
     column.splice(next, 0, element);
-    selected = -1;
+    selected = -1; selectedExtensionPath = null; extensionSession = null;
     draw();
     sync();
     showDragNotice();
@@ -759,6 +1055,18 @@
   // Professional Editor: a non-destructive unsaved-changes indicator.
   // Keep the original layout signature and do not modify persisted block data.
   const sageOriginalLayout = JSON.stringify(items);
+  function sagePricingSnapshot(layout) {
+    const found = [];
+    const visit = blocks => blocks.forEach(block => {
+      if (!block || typeof block !== 'object') return;
+      if (block.type === 'pricing') found.push(block);
+      if (['columns', 'grid'].includes(block.type) && Array.isArray(block.columns)) block.columns.forEach(column => { if (Array.isArray(column)) visit(column); });
+    });
+    visit(layout);
+    return JSON.stringify(found);
+  }
+  const sageOriginalPricing = sagePricingSnapshot(items);
+  const sageProDirty = () => pricingOperations().length > 0 || sagePricingSnapshot(items) !== sageOriginalPricing;
   let sageSubmitting = false;
   const sageSaveStatus = make('div', {
     className: 'sage-save-status',
@@ -767,12 +1075,28 @@
   });
   root.insertAdjacentElement('afterend', sageSaveStatus);
   function sageUpdateSaveStatus() {
-    const dirty = JSON.stringify(items) !== sageOriginalLayout;
+    const dirty = JSON.stringify(items) !== sageOriginalLayout || pricingOperations().length > 0;
     sageSaveStatus.classList.toggle('sage-save-status-dirty', dirty);
     sageSaveStatus.textContent = dirty
       ? '● Alterações não salvas — clique em Save in Sage Builder.'
       : '✓ Nenhuma alteração pendente no layout.';
     sageSaveStatus.dataset.dirty = dirty ? '1' : '0';
+    const proDirty = sageProDirty() && !sagePricingSaveAvailable();
+    if (proDirty) sageSaveStatus.textContent = 'Tabela de Preços alterada somente nesta sessão. Salvamento Pro indisponível nesta etapa. Desfaça as alterações Pro para salvar o restante.';
+    const form = field.closest('form');
+    if (form) form.querySelectorAll('input[type=submit],button[type=submit]').forEach(button => {
+      if (proDirty) {
+        if (!button.hasAttribute('data-sage-pro-save-blocked')) button.setAttribute('data-sage-pro-save-blocked', button.disabled ? '1' : '0');
+        button.disabled = true;
+      } else if (button.hasAttribute('data-sage-pro-save-blocked')) {
+        button.disabled = button.getAttribute('data-sage-pro-save-blocked') === '1';
+        button.removeAttribute('data-sage-pro-save-blocked');
+      }
+    });
+    const undo = root.querySelector('[data-sage-history="undo"]');
+    const redo = root.querySelector('[data-sage-history="redo"]');
+    if (undo) undo.disabled = !history.length;
+    if (redo) redo.disabled = !future.length;
   }
   const sync = () => {
     field.value = JSON.stringify(items);
@@ -1083,7 +1407,10 @@
         }
         remember();
         items = clone(data.layout);
-        selected = -1;
+        deletedPricing.clear();
+        deletedCellPricing.clear();
+        pricingCell = null;
+        selected = -1; selectedExtensionPath = null; extensionSession = null;
         draw();
         sync();
         recoveryApplyStatus.textContent =
@@ -1349,6 +1676,15 @@
   // Guarantee latest state is serialized before native WordPress form submission.
   const sageForm = field.closest('form');
   if (sageForm) {
+    const operationsField = make('input', { type: 'hidden', name: 'sage_pricing_operations' });
+    operationsField.disabled = true;
+    const structuredFields = new Map(structuredTypes.map(type => {
+      const input = make('input', { type: 'hidden', name: 'sage_' + structuredKey(type) + '_operations' });
+      input.disabled = true;
+      sageForm.appendChild(input);
+      return [type, input];
+    }));
+    sageForm.appendChild(operationsField);
     // 1.7.343: validate the exact JSON before the native form is submitted.
     // Keep the existing server save endpoint and WordPress nonce flow unchanged.
     const sageSubmitFeedback = make(
@@ -1363,6 +1699,13 @@
       if (focused && typeof focused.blur === 'function') focused.blur();
       sync();
       try {
+        const invalidProField = root.querySelector('.sage-pro-cta-controls input:invalid, .sage-pro-progress-controls input:invalid, .sage-pro-counter-controls input:invalid');
+        if (invalidProField) {
+          invalidProField.focus();
+          throw Error(invalidProField.validationMessage);
+        }
+        if (sageProDirty() && !sagePricingSaveAvailable()) throw Error('Salvamento Pro indisponível. Recarregue o editor.');
+        if (!/^[a-f0-9]{64}$/.test(sageForm.querySelector('[name="sage_layout_base"]')?.value || '')) throw Error('Versão original do layout ausente. Recarregue o editor.');
         if (!sageLayoutValid) throw Error('Layout original inválido. Salvamento bloqueado.');
         const parsed = JSON.parse(field.value);
         if (
@@ -1386,6 +1729,23 @@
           throw Error('Identificação da página ausente.');
         if (!sageForm.querySelector('input[name="_wpnonce"]')?.value)
           throw Error('Token de segurança ausente.');
+        const operations = pricingOperations();
+        for (const [type, input] of structuredFields) {
+          const commands = structuredOperations(type);
+          input.disabled = true;
+          input.value = '';
+          if (!commands.length) continue;
+          if (!structuredReady(type) || commands.length > 150) throw Error(structuredPendingMessage);
+          if (type === 'pro-gallery' && commands.some(({ item }) => item && !sageExtension(item)?.valid(item)))
+            throw Error('Adicione ao menos uma imagem válida ou exclua a Galeria de Imagens Pro vazia.');
+          input.disabled = false;
+          input.value = JSON.stringify(type === 'navmenu' ? window.SageMenuContract.envelope(commands, initialPricingLayout) : commands);
+        }
+        if (operations.some(command => command.path)
+          && JSON.stringify(projectCellPricing(operations)) !== JSON.stringify(items))
+          throw Error('Operações Pro em células exigem um salvamento separado de outras alterações no layout.');
+        operationsField.disabled = operations.length === 0;
+        operationsField.value = operations.length ? JSON.stringify(operations) : '';
         sageSubmitting = true;
         sageSubmitFeedback.textContent =
           '✓ Layout conferido (' +
@@ -1586,7 +1946,176 @@
     });
     return bar;
   }
-  function preview(b) {
+  function sagePricingSaveAvailable() {
+    const pricingSave = window.SageBuilder08?.pricingSave;
+    return (pricingSave === true || pricingSave === '1') && /^[a-f0-9]{64}$/.test(field.closest('form')?.querySelector('[name="sage_layout_base"]')?.value || '') && typeof window.SageBuilderExtensions?.getEditor === 'function' && !!window.SageBuilderExtensions.getEditor('sage-pro/pricing');
+  }
+  function structuredSaveAvailable(type) {
+    const flag = window.SageBuilder08?.[structuredKey(type) + 'Save'];
+    return (flag === true || flag === '1') && !!sageExtension({ type })
+      && /^[a-f0-9]{64}$/.test(field.closest('form')?.querySelector('[name="sage_layout_base"]')?.value || '')
+      && /^(?:0|[a-f0-9]{32})$/.test(field.closest('form')?.querySelector('[name="sage_layout_revision"]')?.value || '');
+  }
+  function sageExtension(item) {
+    if (!(item?.type === 'pricing' || structuredTypes.includes(item?.type)) || !window.SageBuilderExtensions?.isSealed()) return null;
+    return window.SageBuilderExtensions.getEditor('sage-pro/' + structuredKey(item.type));
+  }
+  function structuredCommands(type, path) {
+    const token = JSON.stringify(path);
+    const reason = () => {
+      const item = take(path);
+      const origin = pricingOrigins.get(item);
+      if (!origin) return 'Widget legado. Os dados originais foram preservados.';
+      if (origin.action === 'duplicate') return (type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter') ? 'Salve a cópia antes de editar seus campos.' : 'Salve a cópia antes de editar seus painéis.';
+      if (!structuredReady(type, path.slice(0, -1))) return structuredPendingMessage;
+      if (origin.action === 'original' && structuredOperations(type).length >= 150
+        && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))) return 'Limite de operações atingido.';
+      return '';
+    };
+    return {
+      editBlockReason: reason,
+      begin() { extensionSession = { token, recorded: false }; },
+      end() { extensionSession = null; },
+      change(value, focus) {
+        const item = take(path);
+        if (JSON.stringify(selectedExtensionPath) !== token) return { ok: false, reason: 'Selecione o widget novamente.' };
+        const blocked = reason();
+        if (blocked) return { ok: false, reason: blocked };
+        const flat = type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter';
+        const wholeItem = type === 'navmenu' || type === 'pro-gallery';
+        const next = wholeItem ? clone(value) : flat ? { ...item, ...value } : { ...item, items: value };
+        if (!sageExtension(item)?.valid(next)) return {
+          ok: false,
+          reason: type === 'counter' ? 'Confira os textos, os números com até duas casas decimais e a duração de 0 a 10000 ms.' : type === 'progress' ? 'Confira o rótulo e informe um número inteiro de 0 a 100.'
+            : type === 'notice' ? 'Campo inválido. Confira o tamanho do texto e o tom.'
+            : type === 'testimonial' ? 'Campo inválido. Confira o tamanho do texto ou a avaliação de 0 a 5.'
+            : type === 'cta' ? 'Campo inválido. Confira os limites e use uma URL segura.' : 'Painel inválido. Confira o título e os limites de texto.'
+        };
+        if (JSON.stringify(item) === JSON.stringify(next)) return { ok: true };
+        if (focus || extensionSession?.token !== token || !extensionSession.recorded) {
+          remember();
+          extensionSession = { token, recorded: true };
+        }
+        if (wholeItem) Object.keys(item).forEach(key => delete item[key]);
+        Object.assign(item, clone(next));
+        if (focus) {
+          draw();
+          root.querySelector('[data-sage-' + type + '-control="' + CSS.escape(focus) + '"]')?.focus();
+        } else {
+          sync();
+          sageRefreshExtensionPreview(path);
+        }
+        return { ok: true };
+      }
+    };
+  }
+  function refreshPricingHistory(current, target) {
+    const path = selectedExtensionPath;
+    if (!path || JSON.stringify(current.deletedStructured) !== JSON.stringify(target.deletedStructured) || JSON.stringify(current.cards) !== JSON.stringify(target.cards)
+      || JSON.stringify(current.deleted) !== JSON.stringify(target.deleted)
+      || JSON.stringify(current.deletedCells) !== JSON.stringify(target.deletedCells)
+      || JSON.stringify(current.pricingCell) !== JSON.stringify(target.pricingCell)) return false;
+
+    const item = take(path);
+    const previous = itemAtPath(target.items, path);
+    const adapter = sageExtension(item);
+    if (item?.type !== 'pricing' || !adapter || previous?.type !== item.type || historyCardIds.get(item) !== current.selection) return false;
+    // Compare everything except this card before retaining existing DOM handlers and object references.
+    const siblings = path.length === 1 ? target.items : target.items[path[0]].columns[path[1]];
+    const index = path[path.length - 1];
+    siblings[index] = item;
+    const unchanged = JSON.stringify(target.items) === JSON.stringify(items);
+    siblings[index] = previous;
+    if (!unchanged) return false;
+
+    const fields = window.SageBuilderExtensions.get('sage-pro/pricing')?.fields || {};
+    const editable = new Set([...Object.keys(fields), ...Object.values(adapter.legacyFields)]);
+    for (const key of new Set([...Object.keys(item), ...Object.keys(previous)])) {
+      if (!editable.has(key) && JSON.stringify(item[key]) !== JSON.stringify(previous[key])) return false;
+    }
+
+    const token = JSON.stringify(path);
+    const previews = root.querySelectorAll('[data-sage-extension-path="' + CSS.escape(token) + '"]');
+    const controls = root.querySelector('.sage-pro-pricing-controls');
+    if (previews.length !== 1 || !controls) return false;
+    let rendered, nextControls;
+    try {
+      rendered = adapter.preview(clone(previous));
+      nextControls = adapter.renderControls(clone(previous), sageExtensionCommands(path.slice()));
+    } catch (error) {
+      return false;
+    }
+    // Existing card handlers close over this object, so keep its identity and replace its data.
+    for (const key of Object.keys(item)) delete item[key];
+    Object.defineProperties(item, Object.getOwnPropertyDescriptors(previous));
+    extensionSession = null;
+    replaceExtensionPreview(previews[0], rendered, token);
+    controls.replaceWith(nextControls);
+    sync();
+    return true;
+  }
+  function replaceExtensionPreview(node, rendered, token) {
+    if (node.classList.contains('sage-block-render')) node.replaceChildren(rendered);
+    else {
+      rendered.setAttribute('data-sage-extension-path', token);
+      node.replaceWith(rendered);
+    }
+  }
+  function sageRefreshExtensionPreview(path) {
+    root.querySelectorAll('[data-sage-extension-path]').forEach(node => {
+      if (node.getAttribute('data-sage-extension-path') !== JSON.stringify(path)) return;
+      const rendered = preview(take(path));
+      replaceExtensionPreview(node, rendered, JSON.stringify(path));
+    });
+  }
+  function sageExtensionCommands(path) {
+    const token = JSON.stringify(path);
+    const sameSelection = () => token === JSON.stringify(selectedExtensionPath);
+    const editBlockReason = () => {
+      const item = take(path);
+      const origin = pricingOrigins.get(item);
+      if (hasStructuredOperations()) return structuredPendingMessage;
+      if (path.length !== 3 || !origin?.path || !sagePricingSaveAvailable()) return '';
+      if (!cellPricingReady(path.slice(0, 2))) return 'Salve ou desfaça as alterações pendentes para editar esta Tabela de Preços.';
+      if (origin.action === 'original' && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))
+        && pricingOperations().length >= 150) return 'Salve ou desfaça as alterações pendentes. O limite de 150 operações foi atingido.';
+      return '';
+    };
+    return Object.freeze({
+      editBlockReason,
+      begin(fieldName) { if (sameSelection()) extensionSession = { token, fieldName, recorded: false }; },
+      end() { extensionSession = null; },
+      change(fieldName, value) {
+        const item = take(path), adapter = sageExtension(item);
+        const definition = window.SageBuilderExtensions && window.SageBuilderExtensions.get('sage-pro/pricing');
+        if (!sageLayoutValid || !sameSelection() || !adapter || !definition || !Object.prototype.hasOwnProperty.call(definition.fields, fieldName)) return { ok: false, code: 'invalid_target' };
+        if (typeof value !== definition.fields[fieldName] || (typeof value === 'string' && value.length > adapter.limits[fieldName])) return { ok: false, code: 'invalid_value' };
+        const owns = key => Object.prototype.hasOwnProperty.call(item, key);
+        const historical = Object.values(adapter.legacyFields).some(owns);
+        const storageKey = owns(fieldName) ? fieldName : historical && adapter.legacyFields[fieldName] ? adapter.legacyFields[fieldName] : fieldName;
+        if (owns(storageKey) && item[storageKey] === value) return { ok: true };
+        const reason = editBlockReason();
+        if (reason) return { ok: false, code: 'invalid_target', reason };
+        if (!extensionSession || extensionSession.token !== token || extensionSession.fieldName !== fieldName) extensionSession = { token, fieldName, recorded: false };
+        if (!extensionSession.recorded) { remember(); extensionSession.recorded = true; }
+        item[storageKey] = value;
+        sync();
+        sageRefreshExtensionPreview(path);
+        return { ok: true };
+      }
+    });
+  }
+  function preview(b, interactive = true) {
+    const extension = sageExtension(b);
+    if (extension) {
+      try { return extension.preview(clone(b)); }
+      catch (error) { return make('p', { role: 'status' }, 'Prévia Pro indisponível. Os dados foram preservados.'); }
+    }
+    // The legacy type can be previewed, but never participates in the Notice editor protocol.
+    if (b.type === 'alertbox' && Object.hasOwn(b, 'message')) {
+      const notice = window.SageBuilderExtensions?.getEditor('sage-pro/notice');
+      if (notice) return notice.preview(clone(b));
+    }
     const v = b.value || '';
     let n;
     if (b.type === 'heading') n = make('h2', {}, v || 'Título');
@@ -1624,6 +2153,98 @@
       });
       if (!n.children.length)
         n.appendChild(make('p', {}, 'Selecione imagens na biblioteca do WordPress.'));
+    } else if (b.type === 'sitelogo') {
+      const alignment = ['left', 'center', 'right'].includes(b.logoAlign) ? b.logoAlign : 'left';
+      n = make('div', { className: 'sage-free-site-logo sage-free-site-logo-' + alignment });
+      const preview = make('div', { className: 'sage-free-site-logo-preview' });
+      preview.style.maxWidth = String(Math.max(40, Math.min(600, Number(b.logoWidth) || 180))) + 'px';
+      preview.appendChild(make('strong', {}, 'Logotipo do site'));
+      preview.appendChild(make('small', {}, 'Imagem real configurada no WordPress; veja a página publicada.'));
+      n.appendChild(preview);
+    } else if (b.type === 'breadcrumbs') {
+      n = make('nav', { className: 'sage-free-breadcrumbs', 'aria-label': 'Breadcrumb' });
+      const list = make('ol');
+      const showHome = b.crumbShowHome !== false;
+      const showCurrent = b.crumbShowCurrent !== false;
+      const sep = ({ slash: '/', chevron: '›', dot: '·' })[b.crumbSeparator] || '›';
+      const pieces = [];
+      if (showHome) pieces.push(String(b.crumbHomeLabel || 'Home'));
+      // The page hierarchy is only available during WordPress public rendering.
+      pieces.push('…');
+      if (showCurrent) pieces.push('Página atual');
+      pieces.forEach((piece, index) => {
+        if (index) list.appendChild(make('li', { className: 'sage-crumb-separator', 'aria-hidden': 'true' }, sep));
+        const li = make('li');
+        if (piece === 'Página atual') li.appendChild(make('span', { 'aria-current': 'page' }, piece));
+        else li.appendChild(make('span', {}, piece));
+        list.appendChild(li);
+      });
+      n.appendChild(list);
+    } else if (b.type === 'blockquote') {
+      const variant = ['plain', 'border', 'card'].includes(b.quoteStyle) ? b.quoteStyle : 'border';
+      const alignment = ['left', 'center', 'right'].includes(b.quoteAlign) ? b.quoteAlign : 'left';
+      n = make('figure', { className: 'sage-free-quote sage-free-quote-' + variant + ' sage-free-quote-align-' + alignment });
+      n.style.setProperty('--sage-quote-accent', /^#[0-9a-f]{6}$/i.test(b.quoteColor || '') ? b.quoteColor : '#2563eb');
+      const quote = make('blockquote');
+      quote.appendChild(make('p', {}, String(b.quoteText || 'Escreva uma citação aqui.')));
+      n.appendChild(quote);
+      if (b.quoteAuthor || b.quoteSource) {
+        const caption = make('figcaption');
+        if (b.quoteAuthor) caption.appendChild(make('span', { className: 'sage-free-quote-author' }, String(b.quoteAuthor)));
+        if (b.quoteSource) caption.appendChild(make('cite', {}, String(b.quoteSource)));
+        n.appendChild(caption);
+      }
+    } else if (b.type === 'simpletable') {
+      n = make('div', { className: 'sage-simple-table-wrap' + (b.tableStriped ? ' sage-simple-table-striped' : '') });
+      const table = make('table', { className: 'sage-simple-table' });
+      if (b.tableCaption) table.appendChild(make('caption', {}, String(b.tableCaption)));
+      const rows = String(b.tableData || '').split(/\r?\n/).slice(0, 20);
+      rows.forEach((line, i) => {
+        const tr = make('tr');
+        line.split('\t').slice(0, 8).forEach(cell => {
+          const tag = i === 0 && b.tableHeader !== false ? 'th' : 'td';
+          const el = make(tag, {}, String(cell).slice(0, 250));
+          if (tag === 'th') el.setAttribute('scope', 'col');
+          tr.appendChild(el);
+        });
+        table.appendChild(tr);
+      });
+      n.appendChild(table);
+    } else if (b.type === 'imagecompare') {
+      n = make('div', { className: 'sage-image-compare sage-image-compare-editor' });
+      n.dataset.orientation = b.compareOrientation === 'vertical' ? 'vertical' : 'horizontal';
+      n.style.setProperty('--sage-compare-pos', String(Math.max(0, Math.min(100, Number(b.comparePosition) || 0))) + '%');
+      if (b.compareBefore && b.compareAfter) {
+        const scene = make('div', { className: 'sage-image-compare-scene' });
+        scene.appendChild(make('img', { className: 'sage-compare-image sage-compare-after', src: b.compareAfter, alt: b.compareAfterAlt || '' }));
+        scene.appendChild(make('img', { className: 'sage-compare-image sage-compare-before', src: b.compareBefore, alt: b.compareBeforeAlt || '' }));
+        scene.appendChild(make('span', { className: 'sage-compare-caption sage-compare-caption-before' }, b.compareBeforeLabel || 'Antes'));
+        scene.appendChild(make('span', { className: 'sage-compare-caption sage-compare-caption-after' }, b.compareAfterLabel || 'Depois'));
+        scene.appendChild(make('span', { className: 'sage-compare-divider' }));
+        n.appendChild(scene);
+      } else {
+        n.appendChild(make('p', {}, 'Selecione duas imagens no painel para compará-las.'));
+      }
+    } else if (b.type === 'starrating') {
+      const scale = [5, 10].includes(Number(b.ratingScale)) ? Number(b.ratingScale) : 5;
+      const score = Math.max(0, Math.min(scale, Number(b.ratingScore) || 0));
+      const label = String(b.ratingLabel || '');
+      n = make('div', { className: 'sage-builder-star-rating', role: 'img', 'aria-label': (label ? label + ': ' : '') + score.toFixed(1) + ' / ' + scale });
+      if (label) n.appendChild(make('span', { className: 'sage-rating-label', 'aria-hidden': 'true' }, label + ' '));
+      const stars = make('span', { className: 'sage-rating-stars', 'aria-hidden': 'true' });
+      for (let i = 0; i < scale; i++) {
+        const shell = make('span', { className: 'sage-rating-star-shell' }, '☆');
+        shell.style.position = 'relative'; shell.style.display = 'inline-block';
+        shell.style.fontSize = String(Math.max(16, Math.min(48, Number(b.ratingSize) || 28))) + 'px';
+        shell.style.lineHeight = '1'; shell.style.color = '#9ca3af';
+        const fill = make('span', { className: 'sage-rating-star-fill', 'aria-hidden': 'true' }, '★');
+        fill.style.cssText = 'position:absolute;left:0;top:0;height:100%;overflow:hidden;white-space:nowrap;';
+        fill.style.width = String(Math.round(Math.max(0, Math.min(1, score - i)) * 100)) + '%';
+        fill.style.color = /^#[0-9a-f]{6}$/i.test(b.ratingColor || '') ? b.ratingColor : '#e5ab22';
+        shell.appendChild(fill); stars.appendChild(shell);
+      }
+      n.appendChild(stars);
+      if (b.ratingShowValue !== false) n.appendChild(make('span', { 'aria-hidden': 'true' }, ' ' + score.toFixed(1) + ' / ' + scale));
     } else if (b.type === 'sidebar_drawer') {
       n = sageDrawerPreview(b);
     } else if (b.type === 'socialicons') {
@@ -2049,7 +2670,7 @@
         }
         if (b.type === 'columns' && n.classList.contains('sage-custom-widths'))
           c.style.flex = sageColumnWidths(b)[ci] + ' 1 0%';
-        let topIndex = items.indexOf(b);
+        let topIndex = interactive ? items.indexOf(b) : -1;
         n.style.gap = (b.columnGap ?? 20) + 'px';
         n.style.alignItems =
           b.type === 'columns' && b.contentFlex && !b.equalButtons
@@ -2071,7 +2692,24 @@
         }
         if (device === 'mobile' && b.mobileStack === false) n.classList.add('sage-keep-mobile');
         if (topIndex >= 0) bindDrop(c, [topIndex, ci, col.length]);
-        c.appendChild(make('small', {}, (b.type === 'grid' ? 'Célula ' : 'Coluna ') + (ci + 1)));
+        const cellLabel = (b.type === 'grid' ? 'Célula ' : 'Coluna ') + (ci + 1);
+        c.appendChild(make('small', {}, cellLabel));
+        if (topIndex >= 0 && (sagePricingSaveAvailable() || structuredTypes.some(structuredSaveAvailable))) {
+          const cellPath = [topIndex, ci];
+          const target = make('button', { type: 'button', className: 'button button-small',
+            'aria-pressed': String(JSON.stringify(pricingCell) === JSON.stringify(cellPath)) },
+          'Inserir Pro em ' + cellLabel);
+          target.onclick = event => {
+            event.stopPropagation();
+            if (!cellPricingReady(cellPath) && !structuredTypes.some(type => structuredReady(type, cellPath))) return alert(structuredPendingMessage);
+            pricingCell = cellPath;
+            selected = -1;
+            selectedExtensionPath = null;
+            draw();
+            root.querySelector('.sage-palette-search')?.focus();
+          };
+          c.appendChild(target);
+        }
         const hasMedia =
           b.type === 'grid' &&
           col.some(
@@ -2163,9 +2801,62 @@
             toolbar.appendChild(transfer);
           }
           wrap.appendChild(toolbar);
-          wrap.appendChild(preview(child));
+          const childPreview = preview(child);
+          if (sageExtension(child) && topIndex >= 0) childPreview.setAttribute('data-sage-extension-path', JSON.stringify([topIndex, ci, col.indexOf(child)]));
+          wrap.appendChild(childPreview);
           sageInlineEdit(wrap, child);
           if (topIndex >= 0) {
+            if (sageExtension(child)) {
+              const choose = () => { pricingCell = [topIndex, ci]; selected = topIndex; selectedExtensionPath = [topIndex, ci, col.indexOf(child)]; draw(); };
+              if (structuredTypes.includes(child.type) && pricingOrigins.has(child) && structuredSaveAvailable(child.type)) {
+                for (const [action, label] of [['duplicate', 'Duplicar'], ['delete', 'Excluir']]) {
+                  const button = make('button', { type: 'button', className: 'button button-small' }, label);
+                  button.onclick = event => {
+                    event.stopPropagation();
+                    structuredAction(child.type, action, [topIndex, ci, col.indexOf(child)]);
+                  };
+                  toolbar.appendChild(button);
+                }
+              }
+              if (child.type === 'pricing' && pricingOrigins.get(child)?.path && sagePricingSaveAvailable()) {
+                for (const action of ['Duplicar', 'Excluir']) {
+                  const button = make('button', { type: 'button', className: 'button button-small' }, action);
+                  button.onclick = event => {
+                    event.stopPropagation();
+                    const origin = pricingOrigins.get(child);
+                    if (!cellPricingReady([topIndex, ci], true)) return;
+                    if ((action === 'Duplicar' || origin.action === 'original') && pricingOperationLimit()) return;
+                    if (action === 'Duplicar' && col.length >= 25) return alert('Limite de 25 elementos por célula atingido.');
+                    if (action === 'Excluir' && !confirm('Excluir esta Tabela de Preços?')) return;
+                    remember();
+                    const index = col.indexOf(child);
+                    if (action === 'Duplicar') {
+                      col.splice(index + 1, 0, duplicatePricing(child));
+                      selected = topIndex;
+                      selectedExtensionPath = [topIndex, ci, index + 1];
+                    } else {
+                      deletePricing(child);
+                      col.splice(index, 1);
+                      selected = -1;
+                      selectedExtensionPath = null;
+                    }
+                    pricingCell = [topIndex, ci];
+                    draw();
+                  };
+                  toolbar.appendChild(button);
+                }
+              }
+              wrap.setAttribute('tabindex', '0');
+              wrap.setAttribute('aria-label', 'Selecionar ' + sageExtension(child).label);
+              wrap.addEventListener('click', event => { event.stopPropagation(); choose(); });
+              wrap.addEventListener('keydown', event => {
+                if (event.target !== wrap || !['Enter', ' '].includes(event.key)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                choose();
+                if (structuredTypes.includes(child.type)) focusStructuredSelection();
+              });
+            }
             wrap.addEventListener('dragstart', (e) => {
               if (!SAGE_FREE_WIDGET_TYPES.has(child.type)) {
                 e.preventDefault();
@@ -2640,7 +3331,7 @@
         }
         remember();
         items.push(...clone(templates[key]));
-        selected = -1;
+        selected = -1; selectedExtensionPath = null; extensionSession = null;
         sync();
         draw();
         showDragNotice();
@@ -2722,7 +3413,7 @@
           if (!confirm('Adicionar ' + t.name + ' ao fim desta página?')) return;
           remember();
           items.push(...clone(t.items));
-          selected = -1;
+          selected = -1; selectedExtensionPath = null; extensionSession = null;
           overlay.remove();
           draw();
         };
@@ -2779,6 +3470,8 @@
     if (end < start || end >= items.length)
       return alert('O último elemento deve ser igual ou posterior ao primeiro.');
     const count = end - start + 1;
+    if (items.slice(start, end + 1).some(item => protectsPro(item)))
+      return alert('Duplique os widgets Pro pelo cartão para preservar seus dados.');
     if (items.length + count > 150) return alert('O limite de 150 elementos seria ultrapassado.');
     if (
       !window.confirm(
@@ -2805,9 +3498,9 @@
         'Trecho duplicado. Confira a cópia e clique em Salvar no Sage Builder para gravar.';
   }
   let lastPersonalPaletteName = '';
-  // Editor-only state: no change to persisted block/page data.
-  let sidebarCollapsed = false;
   function draw() {
+    extensionSession = null;
+    if (selectedExtensionPath && (selectedExtensionPath[0] !== selected || !sageExtension(take(selectedExtensionPath)))) selectedExtensionPath = null;
     const priorSidebar = root.querySelector('.sage-sidebar');
     const priorStage = root.querySelector('.sage-preview-stage');
     const sidebarScroll = priorSidebar ? priorSidebar.scrollTop : 0;
@@ -2816,6 +3509,35 @@
     root.replaceChildren();
     const bar = make('div', { className: 'sage-toolbar' });
     const addItem = (type) => {
+      if (structuredTypes.includes(type)) return structuredAction(type, 'insert', pricingCell || []);
+      if (type === 'pricing') {
+        if (hasStructuredOperations()) return alert(structuredPendingMessage);
+        const adapter = sageExtension({ type });
+        if (!adapter || !sagePricingSaveAvailable() || pricingOperationLimit()) return;
+        if (pricingCell) {
+          if (!cellPricingReady(pricingCell, true)) return;
+          const [container, cell] = pricingCell;
+          const children = items[container].columns[cell];
+          if (children.length >= 25) return alert('Limite de 25 elementos por célula atingido.');
+          remember();
+          const item = { type, ...adapter.read({}) };
+          pricingOrigins.set(item, { action: 'insert', path: pricingCell.slice() });
+          children.push(item);
+          selected = container;
+          selectedExtensionPath = [container, cell, children.length - 1];
+          draw();
+          return;
+        }
+        if (items.length >= 150) return alert('Limite de 150 elementos atingido.');
+        remember();
+        const item = { type, ...adapter.read({}) };
+        pricingOrigins.set(item, { action: 'insert' });
+        items.push(item);
+        selected = items.length - 1;
+        selectedExtensionPath = [selected];
+        draw();
+        return;
+      }
       if (
         ![
           'heading',
@@ -2832,6 +3554,12 @@
           'iconbox',
           'iconlist',
           'socialicons',
+          'starrating',
+          'imagecompare',
+          'simpletable',
+          'blockquote',
+          'breadcrumbs',
+          'sitelogo',
           'sidebar_drawer',
         ].includes(type)
       ) {
@@ -2864,6 +3592,26 @@
         ...(type === 'gallery' ? { galleryImages: [], galleryColumns: 3 } : {}),
         ...(type === 'divider'
           ? { dividerThickness: 2, dividerWidth: 100, dividerColor: '#ccd8e5' }
+          : {}),
+        ...(type === 'sitelogo' ? { logoWidth: 180, logoAlign: 'left', logoLinkHome: true } : {}),
+        ...(type === 'breadcrumbs' ? {
+          crumbShowHome: true, crumbShowCurrent: true, crumbHomeLabel: '', crumbSeparator: 'chevron'
+        } : {}),
+        ...(type === 'blockquote' ? {
+          quoteText: 'Uma boa ideia merece ser compartilhada.', quoteAuthor: 'Nome do autor',
+          quoteSource: '', quoteStyle: 'border', quoteAlign: 'left', quoteColor: '#2563eb'
+        } : {}),
+        ...(type === 'simpletable' ? {
+          tableData: 'Produto\tDescrição\tPreço\nItem A\tExemplo\tR$ 100\nItem B\tExemplo\tR$ 200',
+          tableHeader: true, tableCaption: '', tableStriped: true
+        } : {}),
+        ...(type === 'imagecompare' ? {
+          compareBefore: '', compareAfter: '', compareBeforeAlt: '', compareAfterAlt: '',
+          compareBeforeLabel: 'Antes', compareAfterLabel: 'Depois',
+          comparePosition: 50, compareOrientation: 'horizontal'
+        } : {}),
+        ...(type === 'starrating'
+          ? { ratingScore: 4.5, ratingScale: 5, ratingLabel: 'Avaliação editorial', ratingShowValue: true, ratingColor: '#e5ab22', ratingSize: 28 }
           : {}),
         ...(type === 'socialicons'
           ? {
@@ -2937,22 +3685,14 @@
     templateButton.onclick = addTemplate;
     bar.appendChild(templateButton);
     let undo = make('button', { type: 'button', className: 'button' }, '↶ Desfazer');
+    undo.setAttribute('data-sage-history', 'undo');
     undo.disabled = !history.length;
-    undo.onclick = () => {
-      future.push(snapshot());
-      items = JSON.parse(history.pop());
-      selected = -1;
-      draw();
-    };
+    undo.onclick = () => applyHistory(history, future, 'undo');
     bar.appendChild(undo);
     let redo = make('button', { type: 'button', className: 'button' }, '↷ Refazer');
+    redo.setAttribute('data-sage-history', 'redo');
     redo.disabled = !future.length;
-    redo.onclick = () => {
-      history.push(snapshot());
-      items = JSON.parse(future.pop());
-      selected = -1;
-      draw();
-    };
+    redo.onclick = () => applyHistory(future, history, 'redo');
     bar.appendChild(redo);
     let devices = make('div', {
       className: 'sage-devices',
@@ -2994,11 +3734,13 @@
       '◉ Prévia rápida (sem salvar)',
     );
     quickPreviewButton.onclick = () => {
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : quickPreviewButton;
       const overlay = make('div', {
         className: 'sage-quick-preview-overlay',
         role: 'dialog',
         'aria-modal': 'true',
         'aria-label': 'Prévia rápida sem salvar',
+        tabindex: '-1',
       });
       const shell = make('div', { className: 'sage-quick-preview-shell' });
       const head = make('div', { className: 'sage-quick-preview-head' });
@@ -3012,15 +3754,61 @@
         { type: 'button', className: 'button button-primary', 'aria-label': 'Fechar prévia' },
         '✕ Fechar',
       );
+      const background = new Map();
+      const isolate = (element) => {
+        if (!(element instanceof HTMLElement) || element === overlay || background.has(element)) return;
+        background.set(element, element.getAttribute('inert'));
+        element.inert = true;
+      };
+      const backgroundObserver = new MutationObserver((records) => {
+        records.forEach((record) => record.addedNodes.forEach((element) => {
+          if (element.parentElement === document.body) isolate(element);
+        }));
+      });
+      const focusable = () => Array.from(overlay.querySelectorAll(
+        'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, [contenteditable="true"], [tabindex]',
+      )).filter((element) => element.tabIndex >= 0 && !element.matches(':disabled')
+        && !element.closest('[inert]') && element.getClientRects().length
+        && getComputedStyle(element).visibility !== 'hidden');
+      const focusInside = () => (focusable()[0] || overlay).focus();
+      const onFocus = (e) => {
+        if (!overlay.contains(e.target)) {
+          e.stopPropagation();
+          focusInside();
+        }
+      };
+      let closed = false;
       const closePreview = () => {
-        document.removeEventListener('keydown', onKey);
+        if (closed) return;
+        closed = true;
+        backgroundObserver.disconnect();
+        document.removeEventListener('keydown', onKey, true);
+        document.removeEventListener('focusin', onFocus, true);
         overlay.remove();
-        quickPreviewButton.focus();
+        background.forEach((value, element) => {
+          if (value === null) element.removeAttribute('inert');
+          else element.setAttribute('inert', value);
+        });
+        if (opener.isConnected) opener.focus();
+        else if (quickPreviewButton.isConnected) quickPreviewButton.focus();
       };
       const onKey = (e) => {
+        if (e.target.closest?.('dialog[data-sage-gallery-dialog][open]')) return;
         if (e.key === 'Escape') {
+          if (window.SageMenuView?.escape(e.target)) { e.preventDefault(); e.stopPropagation(); return; }
           e.preventDefault();
+          e.stopPropagation();
           closePreview();
+        } else if (e.key === 'Tab') {
+          const targets = focusable();
+          const first = targets[0];
+          const last = targets[targets.length - 1];
+          if (!first || !overlay.contains(document.activeElement)
+            || (e.shiftKey ? document.activeElement === first : document.activeElement === last)
+            || document.activeElement === overlay) {
+            e.preventDefault();
+            (e.shiftKey ? last || overlay : first || overlay).focus();
+          }
         }
       };
       close.onclick = closePreview;
@@ -3030,6 +3818,9 @@
       head.append(hint, close);
       const stage = make('div', {
         className: 'sage-quick-preview-stage',
+        role: 'region',
+        'aria-label': 'Conteúdo da prévia',
+        tabindex: '0',
         'data-sage-device': device,
       });
       const page = make('div', { className: 'sage-quick-preview-page' });
@@ -3043,21 +3834,22 @@
       // Clones do not carry editor event handlers and cannot change layout data.
       items.forEach((item) => {
         const row = make('div', { className: 'sage-quick-preview-item' });
-        row.appendChild(preview(item));
+        row.appendChild(preview(item, false));
         page.appendChild(row);
       });
       stage.appendChild(page);
       shell.append(head, stage);
       overlay.appendChild(shell);
       document.body.appendChild(overlay);
-      document.addEventListener('keydown', onKey);
+      Array.from(document.body.children).forEach(isolate);
+      backgroundObserver.observe(document.body, { childList: true });
+      document.addEventListener('keydown', onKey, true);
+      document.addEventListener('focusin', onFocus, true);
       close.focus();
     };
     bar.appendChild(quickPreviewButton);
     root.appendChild(bar);
-    let body = make('div', {
-      className: 'sage-editor-body' + (sidebarCollapsed ? ' sage-sidebar-collapsed' : ''),
-    });
+    let body = make('div', { className: 'sage-editor-body' });
     let palette = make('aside', {
       className: 'sage-element-palette',
       'aria-label': 'Biblioteca de elementos',
@@ -3065,6 +3857,13 @@
     let heading = make('div', { className: 'sage-palette-header' });
     heading.appendChild(make('strong', {}, 'SAGE  •  Elementos'));
     heading.appendChild(make('p', {}, 'Escolha um bloco para inserir na página.'));
+    if (pricingCell) {
+      const [container, cell] = pricingCell;
+      heading.appendChild(make('p', {}, 'Destino Pro: bloco ' + (container + 1) + ', célula ' + (cell + 1)));
+      const clearTarget = make('button', { type: 'button', className: 'button button-small' }, 'Inserir Pro no nível principal');
+      clearTarget.onclick = () => { pricingCell = null; draw(); };
+      heading.appendChild(clearTarget);
+    }
     palette.appendChild(heading);
     let search = make('input', {
       type: 'search',
@@ -3094,9 +3893,13 @@
     palette.appendChild(searchWrap);
     let categories = [
       ['Estrutura', ['columns', 'grid', 'spacer', 'divider', 'sidebar_drawer']],
-      ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons']],
+      ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons', 'starrating', 'imagecompare', 'simpletable', 'blockquote', 'breadcrumbs', 'sitelogo']],
       ['Mídia', ['gallery', 'video', 'audio']],
     ];
+    const proWidgets = [];
+    if (sagePricingSaveAvailable()) proWidgets.push('pricing');
+    proWidgets.push(...structuredTypes.filter(structuredSaveAvailable));
+    if (proWidgets.length) categories.push(['Pro', proWidgets]);
     let paletteGroups = make('div', { className: 'sage-palette-groups' });
     palette.appendChild(
       make(
@@ -3106,7 +3909,7 @@
           String(
             (typeof SageBuilder08 !== 'undefined' && SageBuilder08.version) || '0.1.5-alpha',
           ).replace(/-alpha$/, '') +
-          ' · 14 widgets essenciais + sidebar recolhível · playlists e recursos avançados reservados ao Pro',
+          ' · 21 widgets Free (incluindo Sidebar) · recursos avançados no Pro',
       ),
     );
     let iconMap = {
@@ -3118,6 +3921,12 @@
       iconbox: '★',
       iconlist: '☑',
       socialicons: '◎',
+      starrating: '★',
+      imagecompare: '◐',
+      simpletable: '▦',
+      blockquote: '❝',
+      breadcrumbs: '›',
+      sitelogo: '▧',
       heading: 'H',
       text: '≡',
       button: '▣',
@@ -3172,6 +3981,12 @@
       iconbox: 'caixa icone icon box',
       iconlist: 'lista icones vantagens',
       socialicons: 'redes sociais',
+      starrating: 'avaliacao estrelas rating review stars',
+      imagecompare: 'comparacao antes depois imagens before after',
+      simpletable: 'tabela simples rows columns table grid dados',
+      blockquote: 'citacao frase autor fonte quote blockquote',
+      breadcrumbs: 'breadcrumbs trilha navegacao caminho paginas hierarchy',
+      sitelogo: 'logo logotipo marca identidade site branding',
       video: 'video',
       audio: 'audio',
       columns: 'colunas',
@@ -3239,53 +4054,75 @@
       let top = make(
         'div',
         { className: 'sage-block-label' },
-        '☰ ' + (i + 1) + ' · Arrastar · ' + (labels[item.type] || 'Elemento'),
+        '☰ ' + (i + 1) + ' · ' + (sageExtension(item) ? sageExtension(item).label : 'Arrastar · ' + (labels[item.type] || 'Elemento')),
       );
       let duplicate = make(
         'button',
         { type: 'button', className: 'button button-small' },
         'Duplicar',
       );
-      duplicate.disabled = !SAGE_FREE_WIDGET_TYPES.has(item.type);
+      const pricingActions = item.type === 'pricing' && pricingOrigins.has(item) && sagePricingSaveAvailable();
+      const structuredActions = structuredTypes.includes(item.type) && pricingOrigins.has(item) && structuredSaveAvailable(item.type);
+      const cardActions = (SAGE_FREE_WIDGET_TYPES.has(item.type) && !protectsPro(item)) || pricingActions || structuredActions;
+      duplicate.disabled = !cardActions;
       duplicate.title = duplicate.disabled
         ? 'Widget legado disponível somente para visualização na edição Free'
         : '';
       duplicate.onclick = (e) => {
         e.stopPropagation();
-        if (!SAGE_FREE_WIDGET_TYPES.has(item.type)) return;
+        if (structuredActions) return structuredAction(item.type, 'duplicate', [i]);
+        if (pricingActions && hasStructuredOperations()) return alert(structuredPendingMessage);
+        if (!cardActions || (pricingActions && pricingOperationLimit())) return;
         if (items.length >= 150) return alert('Limite de 150 elementos atingido.');
         remember();
-        items.splice(i + 1, 0, clone(item));
+        items.splice(i + 1, 0, pricingActions ? duplicatePricing(item) : clone(item));
         selected = i + 1;
+        selectedExtensionPath = pricingActions ? [selected] : null;
         draw();
         sync();
         showDragNotice();
       };
       top.appendChild(duplicate);
       let del = make('button', { type: 'button', className: 'button-link-delete' }, 'Excluir');
-      del.disabled = !SAGE_FREE_WIDGET_TYPES.has(item.type);
+      del.disabled = !cardActions;
       del.title = del.disabled
         ? 'Widget legado protegido contra exclusão acidental no editor Free'
         : '';
       del.onclick = (e) => {
         e.stopPropagation();
-        if (!SAGE_FREE_WIDGET_TYPES.has(item.type)) return;
+        if (structuredActions) return structuredAction(item.type, 'delete', [i]);
+        if (pricingActions && hasStructuredOperations()) return alert(structuredPendingMessage);
+        if (!cardActions || (pricingOrigins.get(item)?.action === 'original' && pricingOperationLimit())) return;
         if (!confirm('Excluir este elemento?')) return;
         remember();
+        if (pricingActions) deletePricing(item);
         items.splice(i, 1);
-        selected = -1;
+        selected = -1; selectedExtensionPath = null; extensionSession = null;
         draw();
       };
       top.appendChild(del);
       row.appendChild(top);
       let render = make('div', { className: 'sage-block-render' });
+      if (sageExtension(item)) render.setAttribute('data-sage-extension-path', JSON.stringify([i]));
       render.appendChild(preview(item));
       sageInlineEdit(render, item);
       row.appendChild(render);
       row.onclick = () => {
-        selected = SAGE_FREE_WIDGET_TYPES.has(item.type) ? i : -1;
+        pricingCell = null;
+        selectedExtensionPath = sageExtension(item) ? [i] : null;
+        selected = SAGE_FREE_WIDGET_TYPES.has(item.type) || selectedExtensionPath ? i : -1;
         draw();
       };
+      if (sageExtension(item)) {
+        row.setAttribute('tabindex', '0');
+        row.setAttribute('aria-label', 'Selecionar ' + sageExtension(item).label);
+        row.addEventListener('keydown', event => {
+          if (event.target !== row || !['Enter', ' '].includes(event.key)) return;
+          event.preventDefault();
+          row.onclick();
+          if (structuredTypes.includes(item.type)) focusStructuredSelection();
+        });
+      }
       row.ondragstart = (e) => {
         if (!SAGE_FREE_WIDGET_TYPES.has(item.type)) {
           e.preventDefault();
@@ -3329,11 +4166,22 @@
       '← Voltar aos elementos',
     );
     editorBack.addEventListener('click', () => {
-      selected = -1;
+      selected = -1; selectedExtensionPath = null; extensionSession = null;
       draw();
     });
     panel.appendChild(editorBack);
     panel.appendChild(make('h3', {}, 'Editar elemento'));
+    const extensionSelection = selectedExtensionPath ? take(selectedExtensionPath) : null;
+    const selectedExtension = sageExtension(extensionSelection);
+    if (selectedExtension) {
+      panel.appendChild(make('p', { className: 'sage-selected-name' }, selectedExtension.label));
+      const type = extensionSelection.type;
+      const isStructured = structuredTypes.includes(type);
+      const canSave = isStructured ? structuredSaveAvailable(type) : sagePricingSaveAvailable();
+      panel.appendChild(make('p', { className: 'description' }, canSave ? 'Alterações locais. Clique em Salvar para gravar e confirmar no WordPress.' : 'Prévia local: salvamento Pro indisponível.'));
+      try { panel.appendChild(selectedExtension.renderControls(clone(extensionSelection), isStructured ? structuredCommands(type, selectedExtensionPath.slice()) : sageExtensionCommands(selectedExtensionPath.slice()))); }
+      catch (error) { panel.appendChild(make('p', { role: 'alert' }, 'Controles Pro indisponíveis. Os dados foram preservados.')); }
+    } else {
     if (selected >= 0 && items[selected])
       panel.appendChild(
         make(
@@ -3559,6 +4407,202 @@
           f.open();
         };
         panel.appendChild(pick);
+      }
+      if (b.type === 'sitelogo') {
+        const section = make('div', { className: 'sage-site-logo-controls' });
+        section.appendChild(make('p', {}, 'Usa o logotipo definido no WordPress. Se não houver imagem, mostra o nome do site.'));
+        const widthRow = make('label', {}, 'Largura do logotipo (40–600 px)');
+        const widthInput = make('input', { type: 'number', min: '40', max: '600', step: '1' });
+        widthInput.value = String(b.logoWidth || 180);
+        widthInput.onchange = () => { remember(); b.logoWidth = Math.max(40, Math.min(600, Number(widthInput.value) || 180)); widthInput.value = String(b.logoWidth); sync(); refreshBlock(); };
+        widthRow.appendChild(widthInput); section.appendChild(widthRow);
+        const alignRow = make('label', {}, 'Alinhamento');
+        const alignSelect = make('select');
+        [['left', 'Esquerda'], ['center', 'Centro'], ['right', 'Direita']].forEach(([value,label]) => alignSelect.appendChild(make('option', { value }, label)));
+        alignSelect.value = b.logoAlign || 'left';
+        alignSelect.onchange = () => { remember(); b.logoAlign = alignSelect.value; sync(); refreshBlock(); };
+        alignRow.appendChild(alignSelect); section.appendChild(alignRow);
+        const linkRow = make('label', {}, 'Vincular à página inicial');
+        const linkInput = make('input', { type: 'checkbox' });
+        linkInput.checked = b.logoLinkHome !== false;
+        linkInput.onchange = () => { remember(); b.logoLinkHome = linkInput.checked; sync(); refreshBlock(); };
+        linkRow.prepend(linkInput); section.appendChild(linkRow);
+        panel.appendChild(section);
+      }
+      if (b.type === 'breadcrumbs') {
+        const section = make('div', { className: 'sage-breadcrumbs-controls' });
+        const note = make('p', {}, 'A hierarquia real das páginas aparece na página publicada. O editor mostra um exemplo.');
+        section.appendChild(note);
+        [['crumbShowHome', 'Exibir página inicial'], ['crumbShowCurrent', 'Exibir página atual']].forEach(([key, title]) => {
+          const row = make('label', {}, title);
+          const input = make('input', { type: 'checkbox' });
+          input.checked = b[key] !== false;
+          input.onchange = () => { remember(); b[key] = input.checked; sync(); refreshBlock(); };
+          row.prepend(input); section.appendChild(row);
+        });
+        const homeRow = make('label', {}, 'Texto para página inicial (opcional)');
+        const home = make('input', { type: 'text' });
+        home.maxLength = 80; home.value = String(b.crumbHomeLabel || '');
+        home.onchange = () => { remember(); b.crumbHomeLabel = home.value.slice(0, 80); sync(); refreshBlock(); };
+        homeRow.appendChild(home); section.appendChild(homeRow);
+        const separatorRow = make('label', {}, 'Separador');
+        const separator = make('select');
+        [['chevron', 'Seta ›'], ['slash', 'Barra /'], ['dot', 'Ponto ·']].forEach(([value, label]) => {
+          separator.appendChild(make('option', { value }, label));
+        });
+        separator.value = b.crumbSeparator || 'chevron';
+        separator.onchange = () => { remember(); b.crumbSeparator = separator.value; sync(); refreshBlock(); };
+        separatorRow.appendChild(separator); section.appendChild(separatorRow);
+        panel.appendChild(section);
+      }
+      if (b.type === 'blockquote') {
+        const section = make('div', { className: 'sage-free-quote-controls' });
+        const edit = (key, title, multiline = false) => {
+          const row = make('label', {}, title);
+          const input = make(multiline ? 'textarea' : 'input', multiline ? { rows: '4' } : { type: 'text' });
+          input.maxLength = key === 'quoteText' ? 2500 : key === 'quoteSource' ? 180 : 150;
+          input.value = String(b[key] || '');
+          input.onchange = () => { remember(); b[key] = input.value.slice(0, input.maxLength); sync(); refreshBlock(); };
+          row.appendChild(input); section.appendChild(row);
+        };
+        edit('quoteText', 'Texto da citação', true);
+        edit('quoteAuthor', 'Autor');
+        edit('quoteSource', 'Fonte ou cargo (opcional)');
+        const option = (key, title, values, fallback) => {
+          const row = make('label', {}, title);
+          const select = make('select');
+          values.forEach(([value, label]) => select.appendChild(make('option', { value }, label)));
+          select.value = b[key] || fallback;
+          select.onchange = () => { remember(); b[key] = select.value; sync(); refreshBlock(); };
+          row.appendChild(select); section.appendChild(row);
+        };
+        option('quoteStyle', 'Estilo', [['plain', 'Simples'], ['border', 'Com borda'], ['card', 'Cartão']], 'border');
+        option('quoteAlign', 'Alinhamento', [['left', 'Esquerda'], ['center', 'Centro'], ['right', 'Direita']], 'left');
+        const colorRow = make('label', {}, 'Cor de destaque');
+        const color = make('input', { type: 'color' });
+        color.value = /^#[0-9a-f]{6}$/i.test(b.quoteColor || '') ? b.quoteColor : '#2563eb';
+        color.onchange = () => { remember(); b.quoteColor = color.value; sync(); refreshBlock(); };
+        colorRow.appendChild(color); section.appendChild(colorRow);
+        panel.appendChild(section);
+      }
+      if (b.type === 'simpletable') {
+        const section = make('div', { className: 'sage-simple-table-controls' });
+        const hint = make('p', {}, 'Uma linha por registro; separe as colunas com TAB. Máximo: 20 linhas e 8 colunas. Você pode colar dados de uma planilha.');
+        section.appendChild(hint);
+        const row = make('label', {}, 'Dados da tabela (TAB entre colunas)');
+        const data = make('textarea');
+        data.rows = 7;
+        data.value = String(b.tableData || '');
+        data.onchange = () => {
+          remember();
+          b.tableData = data.value.split(/\r?\n/).slice(0, 20).map(line => line.split('\t').slice(0, 8).map(cell => cell.slice(0, 250)).join('\t')).join('\n');
+          sync(); refreshBlock();
+        };
+        row.appendChild(data); section.appendChild(row);
+        const captionRow = make('label', {}, 'Legenda da tabela (opcional)');
+        const caption = make('input', { type: 'text' });
+        caption.maxLength = 180; caption.value = String(b.tableCaption || '');
+        caption.onchange = () => { remember(); b.tableCaption = caption.value; sync(); refreshBlock(); };
+        captionRow.appendChild(caption); section.appendChild(captionRow);
+        [['tableHeader', 'Primeira linha como cabeçalho', true], ['tableStriped', 'Linhas alternadas', false]].forEach(([key, title, initial]) => {
+          const toggle = make('label', {}, title);
+          const check = make('input', { type: 'checkbox' });
+          check.checked = b[key] === undefined ? initial : !!b[key];
+          check.onchange = () => { remember(); b[key] = check.checked; sync(); refreshBlock(); };
+          toggle.prepend(check); section.appendChild(toggle);
+        });
+        panel.appendChild(section);
+      }
+      if (b.type === 'imagecompare') {
+        const section = make('div', { className: 'sage-image-compare-controls' });
+        const txt = (key, title, type = 'text') => {
+          const row = make('label', {}, title);
+          const input = make('input', { type });
+          input.value = String(b[key] ?? '');
+          input.onchange = () => {
+            remember(); b[key] = input.value; sync(); refreshBlock();
+          };
+          row.appendChild(input);
+          section.appendChild(row);
+          return input;
+        };
+        const choose = (key, altKey, text) => {
+          const row = make('div', {});
+          const pick = make('button', { type: 'button', className: 'button button-secondary' }, text);
+          pick.onclick = () => {
+            if (!window.wp || typeof window.wp.media !== 'function') {
+              alert('Biblioteca indisponível. Informe a URL da imagem manualmente.'); return;
+            }
+            const frame = window.wp.media({ title: text, button: { text: 'Usar imagem' }, multiple: false, library: { type: 'image' } });
+            frame.on('select', () => {
+              const item = frame.state().get('selection').first()?.toJSON();
+              if (!item?.url) return;
+              remember(); b[key] = item.url; b[altKey] = item.alt || '';
+              sync(); draw();
+            });
+            frame.open();
+          };
+          row.appendChild(pick); section.appendChild(row);
+          txt(key, text + ' — URL');
+          txt(altKey, text + ' — texto alternativo');
+        };
+        choose('compareBefore', 'compareBeforeAlt', 'Imagem Antes');
+        choose('compareAfter', 'compareAfterAlt', 'Imagem Depois');
+        txt('compareBeforeLabel', 'Legenda Antes');
+        txt('compareAfterLabel', 'Legenda Depois');
+        const label = make('label', {}, 'Posição inicial da divisória (%)');
+        const pos = make('input', { type: 'range', min: '0', max: '100', step: '1' });
+        pos.value = String(Math.max(0, Math.min(100, Number(b.comparePosition ?? 50))));
+        pos.oninput = () => {
+          b.comparePosition = Number(pos.value);
+          const preview = root.querySelector('.sage-image-compare-editor');
+          if (preview) preview.style.setProperty('--sage-compare-pos', pos.value + '%');
+        };
+        pos.onchange = () => { remember(); b.comparePosition = Number(pos.value); sync(); refreshBlock(); };
+        label.appendChild(pos); section.appendChild(label);
+        const orient = make('label', {}, 'Direção da comparação');
+        const select = make('select');
+        [['horizontal', 'Esquerda / direita'], ['vertical', 'Cima / baixo']].forEach(([value, caption]) => select.appendChild(make('option', { value }, caption)));
+        select.value = b.compareOrientation || 'horizontal';
+        select.onchange = () => { remember(); b.compareOrientation = select.value; sync(); refreshBlock(); };
+        orient.appendChild(select); section.appendChild(orient);
+        panel.appendChild(section);
+      }
+      if (b.type === 'starrating') {
+        const section = make('div', { className: 'sage-rating-controls' });
+        function ratingInput(key, title, kind, min, max, step) {
+          const row = make('label', {}, title);
+          const input = make('input', { type: kind });
+          input.value = String(b[key] ?? (key === 'ratingScore' ? 4.5 : ''));
+          if (min !== undefined) input.min = String(min);
+          if (max !== undefined) input.max = String(max);
+          if (step !== undefined) input.step = String(step);
+          if (kind === 'text') input.maxLength = 160;
+          if (kind === 'color' && !/^#[0-9a-f]{6}$/i.test(input.value)) input.value = '#e5ab22';
+          input.onchange = () => {
+            remember();
+            b[key] = kind === 'number' ? Number(input.value) : input.value;
+            if (key === 'ratingScore') b[key] = Math.round(Math.max(0, Math.min(Number(b.ratingScale) || 5, Number(b[key]) || 0)) * 2) / 2;
+            sync(); refreshBlock();
+          };
+          row.appendChild(input); section.appendChild(row);
+        }
+        ratingInput('ratingLabel', 'Descrição da avaliação', 'text');
+        ratingInput('ratingScore', 'Pontuação', 'number', 0, b.ratingScale || 5, 0.5);
+        const row = make('label', {}, 'Escala');
+        const scale = make('select');
+        [[5, '5 estrelas'], [10, '10 estrelas']].forEach(([v, text]) => scale.appendChild(make('option', { value: String(v) }, text)));
+        scale.value = String(b.ratingScale || 5);
+        scale.onchange = () => { remember(); b.ratingScale = Number(scale.value); b.ratingScore = Math.min(b.ratingScale, Number(b.ratingScore) || 0); sync(); draw(); };
+        row.appendChild(scale); section.appendChild(row);
+        ratingInput('ratingSize', 'Tamanho das estrelas (px)', 'number', 16, 48, 1);
+        ratingInput('ratingColor', 'Cor das estrelas', 'color');
+        const toggle = make('label', {}, ' Mostrar pontuação numérica');
+        const checked = make('input', { type: 'checkbox' });
+        checked.checked = b.ratingShowValue !== false;
+        checked.onchange = () => { remember(); b.ratingShowValue = checked.checked; sync(); refreshBlock(); };
+        toggle.prepend(checked); section.appendChild(toggle);
+        panel.appendChild(section);
       }
       if (b.type === 'sidebar_drawer') {
         sageDrawerModelControls(panel, b);
@@ -3930,11 +4974,13 @@
                   return;
                 }
                 remember();
-                b.galleryImages = selection.slice(0, 24).map((a) => ({
-                  url: a.url || '',
-                  alt: a.alt || '',
-                  caption: typeof a.caption === 'string' ? a.caption : '',
-                }));
+                b.galleryImages = selection
+                  .slice(0, 24)
+                  .map((a) => ({
+                    url: a.url || '',
+                    alt: a.alt || '',
+                    caption: typeof a.caption === 'string' ? a.caption : '',
+                  }));
                 sync();
                 draw();
               } catch (err) {
@@ -3958,7 +5004,8 @@
         );
         const urls = make('textarea', {
           rows: '4',
-          placeholder: 'Cole aqui as URLs das suas imagens, uma por linha',
+          placeholder:
+            'https://seu-site.com/wp-content/uploads/foto1.jpg\nhttps://seu-site.com/wp-content/uploads/foto2.jpg',
         });
         urls.value = (b.galleryImages || []).map((a) => a.url || '').join('\n');
         urlLabel.appendChild(urls);
@@ -5263,6 +6310,10 @@
           layoutSelect.onchange = () => {
             const count = Number(layoutSelect.value),
               columns = b.columns || [[], []];
+            if (columns.slice(count).some(containsPro)) {
+              layoutSelect.value = String(columns.length);
+              return alert('Remova os widgets Pro das colunas afetadas antes de reduzir o contêiner.');
+            }
             if (
               count < columns.length &&
               columns.slice(count - 1).reduce((total, col) => total + col.length, 0) > 25
@@ -5333,6 +6384,10 @@
           );
           colInput.value = String(b.gridCols || 2);
           colInput.onchange = () => {
+            if (b.columns.slice(Number(colInput.value) * (b.gridRows || 2)).some(containsPro)) {
+              colInput.value = String(b.gridCols || 2);
+              return alert('Remova os widgets Pro das células afetadas antes de reduzir a grade.');
+            }
             remember();
             b.gridCols = Number(colInput.value);
             let minCells = b.gridCols * (b.gridRows || 2);
@@ -5349,6 +6404,10 @@
           );
           rowInput.value = String(b.gridRows || 2);
           rowInput.onchange = () => {
+            if (b.columns.slice((b.gridCols || 2) * Number(rowInput.value)).some(containsPro)) {
+              rowInput.value = String(b.gridRows || 2);
+              return alert('Remova os widgets Pro das células afetadas antes de reduzir a grade.');
+            }
             remember();
             b.gridRows = Number(rowInput.value);
             let count = b.gridCols * b.gridRows;
@@ -6019,12 +7078,13 @@
               },
               '⧉ Duplicar coluna',
             );
-            copyColumn.disabled = b.columns.length >= 6;
+            copyColumn.disabled = b.columns.length >= 6 || b.columns.some(containsPro);
             copyColumn.title =
               b.columns.length >= 6
                 ? 'Limite de seis colunas atingido'
                 : 'Criar uma cópia completa desta coluna logo à direita';
             copyColumn.onclick = () => {
+              if (b.columns.some(containsPro)) return;
               if (b.columns.length >= 6) {
                 alert('O contêiner aceita no máximo seis colunas.');
                 return;
@@ -6083,12 +7143,13 @@
               },
               '✕ Excluir coluna',
             );
-            removeColumn.disabled = b.columns.length <= 1;
+            removeColumn.disabled = b.columns.length <= 1 || b.columns.some(containsPro);
             removeColumn.title =
               b.columns.length <= 1
                 ? 'O contêiner precisa ter pelo menos uma coluna'
                 : 'Excluir esta coluna e seus elementos, com confirmação e opção de Desfazer';
             removeColumn.onclick = () => {
+              if (b.columns.some(containsPro)) return;
               if (b.columns.length <= 1) {
                 alert('O contêiner precisa manter pelo menos uma coluna.');
                 return;
@@ -6724,9 +7785,11 @@
       );
     }
 
+    } // Original Free property controls.
+
     // Sage 1.6.9 — organize existing controls in clean inspector tabs.
     // Move DOM nodes, retaining existing event listeners and WordPress media controls.
-    if (selected >= 0 && items[selected]) {
+    if (selected >= 0 && items[selected] && !selectedExtension) {
       const fixed = Array.from(panel.children).slice(0, 3); // back button, heading, selected block name
       const controls = Array.from(panel.children).slice(3);
       const tabs = make('div', {
@@ -6822,33 +7885,7 @@
     );
     viewport.appendChild(canvas);
     previewStage.append(deviceMeta, viewport);
-    // Always-visible collapse/expand control; remains accessible when sidebar is hidden.
-    const sidebarToggle = make(
-      'button',
-      {
-        type: 'button',
-        className: 'sage-sidebar-toggle',
-        'aria-controls': 'sage-builder-left-sidebar',
-        'aria-expanded': String(!sidebarCollapsed),
-        'aria-label': sidebarCollapsed ? 'Abrir painel lateral' : 'Fechar painel lateral',
-        title: sidebarCollapsed ? 'Abrir painel lateral' : 'Fechar painel lateral',
-      },
-      sidebarCollapsed ? '❯ Abrir painel' : '❮ Fechar painel',
-    );
-    leftSidebar.id = 'sage-builder-left-sidebar';
-    sidebarToggle.addEventListener('click', () => {
-      sidebarCollapsed = !sidebarCollapsed;
-      body.classList.toggle('sage-sidebar-collapsed', sidebarCollapsed);
-      sidebarToggle.setAttribute('aria-expanded', String(!sidebarCollapsed));
-      sidebarToggle.setAttribute(
-        'aria-label',
-        sidebarCollapsed ? 'Abrir painel lateral' : 'Fechar painel lateral',
-      );
-      sidebarToggle.title = sidebarCollapsed ? 'Abrir painel lateral' : 'Fechar painel lateral';
-      sidebarToggle.textContent = sidebarCollapsed ? '❯ Abrir painel' : '❮ Fechar painel';
-      window.requestAnimationFrame(sageFitDevicePreview);
-    });
-    body.append(sidebarToggle, leftSidebar, previewStage);
+    body.append(leftSidebar, previewStage);
     root.appendChild(body);
     leftSidebar.scrollTop = sidebarScroll;
     previewStage.scrollTop = stageScroll;

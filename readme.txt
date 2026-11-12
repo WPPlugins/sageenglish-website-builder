@@ -1,111 +1,71 @@
-=== Sage Page Builder ===
+=== Sage Page Builder Free ===
 Contributors: emilioaraujocosta
-Tags: page builder, visual editor, website builder, drag and drop, responsive design
+Tags: page builder, blocks, editor
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 0.4.40
+Stable tag: 0.4.51
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A visual page builder for WordPress with 14 core widgets, a collapsible sidebar, and desktop, tablet, and mobile previews.
+A visual WordPress page builder with 21 Free widgets and responsive editing.
 
 == Description ==
-Sage Page Builder is a free visual page builder for WordPress. Build pages with a drag-and-drop editor, arrange content in columns and grids, and preview your layout at desktop, tablet, and mobile sizes before saving.
+Sage Page Builder Free is a visual page builder for WordPress with 21 free widgets and responsive editing options. Create content and page layouts for business websites, portfolios, blogs, landing pages, and other WordPress projects.
 
-Add headings, text, buttons, images, galleries, video, audio, and icons with 14 core widgets. Use the collapsible sidebar to add links and supporting content. Export and import Sage layouts, or restore a previous layout from history.
+= 21 Free Widgets =
+* Content: Heading, Text, Button, Blockquote.
+* Media: Image, Gallery, Video, Audio.
+* Layout: Columns, Grid, Divider, Spacer.
+* Design: Icon Box, Icon List, Social Icons, Star Rating.
+* Interactive: Sidebar Drawer, Image Comparison.
+* Site elements: Simple Table, Breadcrumbs, Site Logo.
 
-The free edition includes these editing tools. Pro-only widgets are available through the separately distributed Sage Page Builder Pro add-on.
+= Key Features =
+* Visual editing for WordPress pages.
+* 21 built-in widgets in the Free edition.
+* Responsive editing options for different screen sizes.
+* Layout tools for arranging content in columns and grids.
+* Compatibility with previously saved layouts where supported.
+* Optional integration with a separately distributed Sage Page Builder Pro add-on.
 
+= Free and Pro =
+The Free edition includes the 21 widgets listed above. Additional Pro-only widgets require the separately distributed Sage Page Builder Pro add-on. The Free edition does not enable creation of Pro-only widgets.
 
+Existing saved layouts are preserved where supported. Back up your website before upgrading, especially if your layouts include widgets from another edition.
 
 == Installation ==
 1. Back up your WordPress database and files.
-2. Go to Plugins > Add New Plugin > Upload Plugin.
-3. Upload the Sage Page Builder ZIP file and activate it.
-4. When upgrading, choose to replace the current plugin with the uploaded package.
-5. Open Sage Page Builder and verify that existing content is unchanged before saving.
+2. In your WordPress dashboard, go to Plugins > Add New Plugin.
+3. Search for Sage Page Builder, then install and activate the Free plugin.
+4. Open Sage Page Builder to start editing your pages.
+5. After an upgrade, verify that your existing layouts display correctly before making changes.
 
-The separately distributed Sage Page Builder Pro add-on may be activated alongside this Free plugin. Do not activate a second competing Free edition alongside this plugin.
+If you have the separately distributed Sage Page Builder Pro add-on, it may be activated alongside the Free edition. Do not activate a second competing Free edition at the same time.
 
 == Frequently Asked Questions ==
 
+= How many widgets are included in the Free edition? =
+Sage Page Builder Free includes 21 widgets for content, media, layout, design and site elements.
+
+= Do I need the Pro add-on to use the Free edition? =
+No. The 21 Free widgets can be used without the Pro add-on. Pro-only widgets require the separate extension.
+
 = Are saved page layouts preserved when upgrading? =
-Existing storage formats are retained. Back up your site and verify all layouts after updating.
-
-= Can I embed a Sage page in Elementor? =
-Add an Elementor Shortcode widget containing [sage_page id="123"], replacing 123 with the ID of a page saved in Sage. The shortcode renders that page's stored Sage layout, not its theme header, footer or other editor content. Updating the source Sage layout updates its embeds.
-
-Published, publicly viewable pages can be embedded for visitors. Draft, pending, scheduled and private pages require permission to edit the source page; visitors receive no output. Password-protected pages require their password to have been entered. Missing IDs, invalid IDs, non-page posts and pages without a Sage layout produce no output.
-
-Recursive rendering is stopped, including cycles through Pro rendering hooks, with a maximum of ten nested Sage pages. Existing Pro content still requires the separate compatible Pro add-on. The shortcode does not convert Elementor pages into Sage layouts.
-
-= Where is the collapsible sidebar? =
-In the Sage editor, select Sidebar Recolhível under Estrutura. It is fully functional in Free in addition to the original 14 widgets. Configure title, description, links (one per line: Label | /path/), side and width in Content. Set background, title, description, link/hover, border and button/icon colors in Style. The preview responds while choosing a color; save in Sage Builder before checking the published page. The button appears on the published page; the editor shows a static preview.
-
-For site-wide display, set Onde exibir to Em todo o site, save the source through Salvar no Sage Builder as an administrator, and publish it without a password. Only one global drawer is active. Draft, private, trashed and password-protected source pages are never used for site-wide output. Imports, restores and old global options do not activate a new global drawer automatically. Disable it by switching its source widget back to page scope and saving as administrator.
-
-The recovered drawer uses the original sidebar_drawer field names. Existing opaque Pro widgets remain delegated to the separate Pro add-on. The editor-panel collapse button introduced in the locally recovered 0.4.35 test package remains separate from the public menu drawer.
-
-= Can I use a card-style menu with a header image? =
-Select Sidebar Recolhível and choose Premium under Modelo visual. Classic sidebars remain unchanged until you select the new model. Premium is the visual style name, not a paid tier. The design is generic and fully functional in Free, with optional header/background/logo/footer images from the WordPress media library, a configurable overlay, subtitle/divider, original built-in SVG icons, card colors, radius, padding, spacing and shadow. No icon fonts or external libraries are loaded. Images are not bundled; choose media you may use. A built-in decorative wave is used when no footer image is selected.
-
-Links retain the format Label | /path/. Choose icons per row in Content; their names are stored separately, without changing the link text or URL. Published and global rendering share the same markup and security checks. The page shortcode and all existing Free/Pro hooks remain available.
+Existing storage formats are retained and previously saved layouts are preserved where supported. Back up your site and verify your layouts after updating.
 
 == Changelog ==
 
-= 0.4.40 =
-* Updated plugin text domain to match the WordPress.org directory slug.
-* Removed external example image URLs from the gallery field placeholder.
-* Updated public plugin name and package directory for directory review.
+= 0.4.51 =
+* Adjust the SQL query-filter compatibility check for the two identified Gutenberg callbacks and the identified WordPress.com Atomic diagnostic comment callback.
+* Keep unknown query filters blocked and preserve the existing layout revision, transaction, backup and verification checks.
+* Local save/readback of one Text widget passed; behavior on WordPress.com hosting remains to be validated.
 
-= 0.4.40 =
-* Name the optional card-style drawer Premium while retaining the classic style and existing saved model identifiers.
-* Clarify that Premium is a fully available Free visual option for any website, with editable titles, images, colors and links.
-* Label/documentation update only; no renderer, storage, permissions or asset behavior changes from 0.4.38.
+= 0.4.50 =
+* Integrated 21 Free widgets with the separate Pro add-on in isolated local testing.
+* Added read-only inspection of mixed Free/Pro layout JSON; importing and restoring mixed layouts remain blocked in the editor.
+* The initial 0.4.50 package was validated in a local upgrade test; server-specific save compatibility is addressed in 0.4.51.
 
-
-= 0.4.38 =
-* Add an optional card-style drawer with header image, overlay, logo/icon, subtitle/divider, per-item icons, chevrons and decorative footer.
-* Add media selectors and color/spacing/radius/shadow controls with a matching editor preview.
-* Retain the classic drawer as the default and preserve links, layout storage, keyboard handling and global permissions.
-
-
-= 0.4.37 =
-* Fix drawer color editing: expose the eight supported colors in the Style tab and update the editor preview immediately.
-* Preserve valid legacy generic text/background/border colors when drawer-specific fields are absent; explicit drawer fields take precedence.
-* Scope public drawer colors to withstand theme color overrides while retaining separate normal/hover link colors.
-
-
-= 0.4.36 =
-* Recover Sidebar Recolhível as a fully functional Free widget, alongside the original 14 widgets.
-* Restore page and administrator-controlled site-wide display using the legacy sidebar field names, without reactivating old global options automatically.
-* Add readable, enqueued drawer assets with keyboard controls, focus handling and safe link output.
-* Preserve the 0.4.34 page shortcode and the local 0.4.35 editor-panel collapse improvement.
-
-
-= 0.4.35 =
-* Restored collapsible left editor panel (open/close) without changing saved page data.
-
-= 0.4.34 =
-* Add the sage_page shortcode to embed saved Sage page layouts in Elementor and other shortcode-enabled content.
-* Validate source page IDs and visibility, respect password protection and stop recursive layout rendering.
-* Load existing front-end assets for embedded layouts while retaining widgets, saved data and Pro integration filters.
-
-= 0.4.33 =
-* Document optional external video providers and their terms and privacy policies.
-* Update local validation notes to distinguish completed tests from their limits.
-* Documentation release; runtime code differs from 0.4.32 only in version identifiers.
-
-= 0.4.32 =
-* Preserve backslashes and quoted content in user template metadata when saving or deleting a model.
-* Keep existing layouts, template storage keys, assets and Pro integration filters unchanged.
-
-= 0.4.31 =
-* Apply shared snapshot deduplication and history retention to normal saves as well as imports and restores.
-* Keep malformed or duplicate legacy history rows intact when safe pruning cannot be confirmed.
-* Explain the two JSON workflows and provide a specific message when an editor backup is selected for layout import.
-* Preserve widget renderers, layout storage keys, assets and Pro integration hooks.
 
 = 0.4.30 =
 * Expand every distributed JavaScript file for source readability. Parser comparison confirms that formatting preserves the JavaScript syntax tree.
@@ -175,7 +135,7 @@ Links retain the format Label | /path/. Choose icons per row in Content; their n
 = 0.4.11 =
 * Clarify Free widget labels in the editor and diagnostics without altering legacy saved layout data.
 * Correct installation guidance for the separate Pro add-on.
-* Historical note: earlier packages required PHP 8.4. Version 0.4.28 lowered the declared minimum to PHP 8.2; that version still required runtime testing at the time. See the current release notes for subsequent testing.
+* Earlier test packages required PHP 8.4. Version 0.4.28 declares PHP 8.2 minimum after source compatibility review; runtime testing on PHP 8.2 is still pending.
 
 
 = 0.2.5 =
@@ -188,38 +148,5 @@ Links retain the format Label | /path/. Choose icons per row in Content; their n
 * Free widget creation and saving are restricted to the 14 included widget types.
 * Previously saved advanced-widget layouts may display in read-only compatibility mode; this does not enable creating or editing those widgets.
 
-== Release notes ==
-Version 0.4.33 updates documentation and version identifiers only; the runtime program and assets are otherwise unchanged from 0.4.32. Free 0.4.32 was tested on a new local WordPress 7.1.4 installation with PHP 8.2.29, WP_DEBUG enabled, and no Pro add-on. The user supplied Plugin Check 2.1.0 results without findings and confirmed that template names and content retained backslashes, quotes and accented text after saving, deleting another model, inserting the saved model and reopening the page. Earlier local tests covered layout export/import, history restoration and responsive editor previews. These are bounded test results, not exhaustive compatibility or security certification.
-
-Isolated checks cover Free on PHP 8.2.29 and Free with the separate Pro 0.2.6-alpha bridge on PHP 8.4.4. The Pro add-on declares PHP 8.4 minimum; its PHP 8.2 compatibility is not claimed. No layout migrations or Pro integration hook changes are included in this release.
-
-History normally retains the latest 20 snapshots. Malformed history, ambiguous duplicate rows or failed metadata deletions may retain additional snapshots to avoid unintended backup loss.
-
-This is a pre-submission candidate, not approved for WordPress.org. Current validation evidence supersedes historical testing statements for earlier candidates. Plugin Check results do not guarantee WordPress.org acceptance; manual code review and name/ownership checks remain separate.
-
-== External services and privacy ==
-
-No Sage account, license key or remote activation service is required to use the Free widgets. The plugin does not include a telemetry client. The editor and its JavaScript/CSS assets are distributed with the plugin.
-
-The Video widget can display an external player when a page author explicitly supplies a supported provider URL. The visitor's browser then requests that provider's player and media; the provider receives the connection information needed for those requests, and may use cookies or other technologies according to its own policies. This plugin does not provide a visitor consent-management system or guarantee that the external player is cookie-free. Site owners should review the provider policies before embedding content.
-
-Supported external video providers:
-* YouTube, including the youtube-nocookie.com player option: https://www.youtube.com/static?template=terms ; privacy: https://policies.google.com/privacy
-* Vimeo: https://vimeo.com/terms ; privacy: https://vimeo.com/privacy
-* Dailymotion: https://legal.dailymotion.com/en/terms-of-use/ ; privacy: https://legal.dailymotion.com/en/privacy-policy/
-* VideoPress (Automattic): https://wordpress.com/tos/ ; privacy: https://automattic.com/privacy/
-
-Self-hosted video/audio use the media URL configured by the page author. Images, galleries, poster images, caption files and other configured remote media URLs are requested by the visitor's browser from their respective hosts. Social widgets render author-configured links; following a link opens the destination service. None of these URLs are used to unlock local Free functionality.
-
-
 == Source code ==
-PHP sources: sage-page-builder.php. JavaScript source files: assets/*.js; expanded, editable reference copies: source/editor.js and source/i18n.js. CSS sources: assets/*.css. No webpack, npm, compilation or bundling step is used to create these assets. The human-readable source/editor.js and source/i18n.js are also used verbatim as assets/editor.js and assets/i18n.js in the runtime.
-
-Source maintenance: edit the JavaScript files directly. When editing source/editor.js or source/i18n.js, copy the edited file verbatim into assets/ with the same filename. No build step is required. Prettier 3.6.2 was used only for development-time formatting of the 0.4.30 JavaScript sources; it is not a plugin dependency. See source/README.txt for details.
-
-== Review notes ==
-This is a testing build, not approved for WordPress.org. The Free editor exposes 14 Free widget types. Layouts originally saved with other types are preserved for compatibility, and rendering of such types is delegated via a filter to a separately distributed Pro extension, if installed. The Free package does not include Pro widget renderers. Static syntax checks and Plugin Check results do not replace a complete WordPress.org code review, dynamic security testing, or a decision on the proposed name.
-
-Legacy compatibility CSS and interface translation strings may refer to widget names from older layouts. They do not provide premium widget renderers, license checks, or an unlock mechanism. Scripts and styles are loaded through the WordPress enqueue APIs. Per-layout style attributes remain dynamic renderer output; there are no PHP-emitted script or style elements.
-
-The declared GPLv2-or-later license applies to the distributed plugin sources and assets. No third-party JavaScript library, bundled font or image binary is included in this package; WordPress libraries are loaded through WordPress APIs. This declaration does not establish ownership of the proposed plugin name or of media supplied by site authors.
+PHP sources: sage-page-builder.php. JavaScript sources: assets/*.js; editable reference copies: source/editor.js and source/i18n.js. CSS sources: assets/*.css. No compilation or bundling step is required. See source/README.txt for source maintenance details.
