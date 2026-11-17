@@ -53,6 +53,41 @@ final class Sage_Builder_Structured_Widget_Operations {
         return $encoded;
     }
 
+    /**
+     * Conservative fallback for a new Pro widget appended to an already saved layout.
+     * Existing blocks must be identical in JSON meaning; no edit, move or deletion.
+     * Every inserted item requires an explicit server-validated operation.
+     * The caller must still enforce the original layout revision/hash atomically.
+     */
+    public static function project_verified_append(string $original, string $incoming, $operations, string $type) {
+        if (!is_string($operations) || strlen($operations) > 1048576) return false;
+        $before = json_decode($original, false, 512, JSON_BIGINT_AS_STRING);
+        $after = json_decode($incoming, false, 512, JSON_BIGINT_AS_STRING);
+        $commands = json_decode($operations, false, 512, JSON_BIGINT_AS_STRING);
+        if (!is_array($before) || !$before || !is_array($after) || !is_array($commands)
+            || !$commands || count($commands) > 150 || count($after) > 150
+            || count($after) !== count($before) + count($commands)) return false;
+        $registry = Sage_Builder_Extension_Registry::instance();
+        $extension = self::extension($type);
+        if (!$registry->has_saver($extension)) return false;
+        // Normalize only insignificant numeric JSON distinctions (e.g. 49 vs 49.0).
+        // All text, properties, object structure, ordering and previous blocks must match.
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        foreach ($before as $i => $prior) {
+            if (wp_json_encode($prior, $flags) !== wp_json_encode($after[$i], $flags)) return false;
+        }
+        foreach ($commands as $i => $command) {
+            if (!$command instanceof stdClass || count(get_object_vars($command)) !== 3
+                || ($command->action ?? null) !== 'insert' || ($command->path ?? null) !== []
+                || !($command->item ?? null) instanceof stdClass
+                || ($command->item->type ?? null) !== $type
+                || $registry->validate_edit($extension, $command->item, null) !== true
+                || wp_json_encode($command->item, $flags) !== wp_json_encode($after[count($before) + $i], $flags)) return false;
+        }
+        $encoded = wp_json_encode($after, $flags);
+        return is_string($encoded) && strlen($encoded) <= 1048576 ? $encoded : false;
+    }
+
     private static function destination_exists(array $layout, array $path): bool {
         if (!$path) return true;
         [$container, $cell] = $path;

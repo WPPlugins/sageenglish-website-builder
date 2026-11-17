@@ -1,19 +1,45 @@
 <?php
 /**
  * Plugin Name: Sage Page Builder
- * Description: Visual page builder with responsive editing and 21 Free widgets, including Sidebar Drawer.
- * Version: 0.4.51
+ * Description: Visual page builder with responsive editing and 35 Free widgets, including Sidebar Drawer.
+ * Version: 0.5.0.79
  * Author: sageenglish
- * Requires at least: 6.0
+ * Requires at least: 7.1.4
  * Requires PHP: 8.2
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Domain Path: /languages
  * Text Domain: sageenglish-website-builder
  */
 if (!defined('ABSPATH')) exit;
+// Refuse duplicate editions before loading shared classes. Never deactivate another
+// plugin or change layout data. An unsupported duplicate setup fails with a notice.
+if ((static function (): bool {
+    $self = plugin_basename(__FILE__);
+    $conflict = class_exists('Sage_Page_Builder_Free_Alpha', false);
+    foreach ((array) get_option('active_plugins', []) as $active) {
+        if (is_string($active) && $active !== $self && basename($active) === 'sage-page-builder.php') { $conflict = true; break; }
+    }
+    if (!$conflict) return false;
+    $message = 'Outra cópia do Sage Free está ativa. Desative a cópia conflitante antes de ativar esta. / Another Sage Free copy is active. Deactivate the conflicting copy before activating this one.';
+    register_activation_hook(__FILE__, static function () use ($message): void {
+        wp_die(esc_html($message), 'Sage Page Builder', ['back_link'=>true]);
+    });
+    add_action('admin_notices', static function () use ($message): void {
+        if (current_user_can('activate_plugins')) echo '<div class="notice notice-error"><p>'.esc_html($message).'</p></div>';
+    });
+    return true;
+})()) return;
+
+require_once __DIR__.'/includes/localization.php';
+\Sage\Free\I18n\Catalog::register(__FILE__);
 require_once __DIR__.'/includes/sidebar-drawer.php';
 require_once __DIR__.'/includes/class-extension-registry.php';
+require_once __DIR__.'/includes/class-editor-resources.php';
 require_once __DIR__.'/includes/class-layout-storage.php';
+require_once __DIR__.'/includes/class-widget-provider.php';
+require_once __DIR__.'/includes/class-mixed-layout-projector.php';
+require_once __DIR__.'/includes/class-history-layout-validator.php';
 require_once __DIR__.'/includes/class-accordion-operations.php';
 add_action('init', array(Sage_Builder_Extension_Registry::instance(), 'initialize'), 5);
 // Beta RC3: do not activate alongside another Sage Page Builder edition.
@@ -25,7 +51,7 @@ register_activation_hook(__FILE__, function () {
     foreach ((array) get_option('active_plugins', []) as $plugin_file) {
         if ($plugin_file === plugin_basename(__FILE__)) continue;
         if (basename((string) $plugin_file) !== 'sage-page-builder.php') continue;
-        if (strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0 || strpos((string) $plugin_file, 'sage-page-builder-free/') === 0 || strpos((string) $plugin_file, 'sage-page-builder-free-alpha/') === 0) continue;
+        if (strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0 || strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0 || strpos((string) $plugin_file, 'sageenglish-website-builder-alpha/') === 0) continue;
         $main_is_active = true;
         break;
     }
@@ -36,17 +62,19 @@ register_activation_hook(__FILE__, function () {
 });
 
 
+if (!class_exists('Sage_Page_Builder_Free_Alpha', false)) {
 class Sage_Page_Builder_Free_Alpha {
     // Versão única para cabeçalho do plugin e interface do editor.
-    const VERSION = '0.4.50';
+    const VERSION = '0.5.0.79';
     private $rendering_pages = [];
+    private $active_render_post_id = 0;
     const META = '_sage_builder_layout';
     const BACKUP_META = '_sage_builder_history_165';
     const PAGE_INDEX_OPTION = 'sage_builder_free_page_index_v1';
     // Server-side Free allowlist. Never trust the widget palette or import UI.
     // Legacy Pro blocks may still be rendered from pre-existing data, but cannot
     // be introduced through Free saves, backups or imports.
-    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo'];
+    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet'];
 
     public function __construct() {
         add_action('admin_menu', [$this, 'menu']);
@@ -61,6 +89,10 @@ class Sage_Page_Builder_Free_Alpha {
         add_action('admin_post_sage_builder_import_preview', [$this, 'import_preview']);
         add_action('admin_post_sage_builder_import_confirm', [$this, 'import_confirm']);
         add_action('admin_post_sage_builder_restore', [$this, 'restore_backup']);
+        add_action('admin_post_sage_builder_restore_preview', [$this, 'restore_preview']);
+        add_action('admin_post_sage_builder_history_policy', [$this, 'history_policy_save']);
+        add_filter('get_post_metadata', [Sage_Builder_Layout_Storage::class, 'editor_metadata'], 10, 4);
+        add_action('admin_post_sage_builder_restore_cancel', [$this, 'restore_cancel']);
         // Editor visual exclusivo do menu Sage: não injetar metabox no WordPress/Gutenberg.
         // Salvamento do Sage ocorre exclusivamente pelo formulário dedicado (admin_post).
         add_action('admin_enqueue_scripts', [$this, 'enqueue']);
@@ -78,7 +110,7 @@ class Sage_Page_Builder_Free_Alpha {
         $id = $this->posted_page_id('post_id');
         $post = $id ? get_post($id) : null;
         if (!$post || $post->post_type !== 'page' || !current_user_can('edit_post', $id)) {
-            wp_send_json_error(['message'=>'Página inválida ou sem permissão.'], 403);
+            wp_send_json_error(['message'=>\Sage\Free\I18n\Catalog::text('Página inválida ou sem permissão.', 'runtime-message:Página inválida ou sem permissão.')], 403);
         }
         if (!metadata_exists('post', $id, self::META)) {
             if (metadata_exists('post', $id, '_elementor_data') || get_post_meta($id, '_elementor_edit_mode', true)) {
@@ -112,7 +144,7 @@ class Sage_Page_Builder_Free_Alpha {
         return $raw;
     }
     public function templates_ajax() {
-        if (!current_user_can('edit_pages')) wp_send_json_error('Sem permissão.', 403);
+        if (!current_user_can('edit_pages')) wp_send_json_error(\Sage\Free\I18n\Catalog::text('Sem permissão.', 'runtime-message:Sem permissão.'), 403);
         check_ajax_referer('sage_builder_templates', 'nonce');
         $key='_sage_builder_saved_templates';
         $saved=get_user_meta(get_current_user_id(), $key, true);
@@ -120,30 +152,30 @@ class Sage_Page_Builder_Free_Alpha {
         // Reject non-scalar AJAX fields before passing them to WordPress sanitizers.
         foreach (['task','name','layout','id'] as $field) {
             if (isset($_POST[$field]) && !is_string($_POST[$field])) {
-                wp_send_json_error('Campo inválido na solicitação da Biblioteca Sage.', 400);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Campo inválido na solicitação da Biblioteca Sage.', 'editor-ui:Campo inválido na solicitação da Biblioteca Sage.'), 400);
             }
         }
         $template_json = $this->posted_layout_json('layout');
         if (isset($_POST['layout']) && $template_json === null) {
-            wp_send_json_error('Modelo inválido ou acima de 1 MB.', 413);
+            wp_send_json_error(\Sage\Free\I18n\Catalog::text('Modelo inválido ou acima de 1 MB.', 'editor-ui:Modelo inválido ou acima de 1 MB.'), 413);
         }
         $action=isset($_POST['task']) ? sanitize_key(wp_unslash($_POST['task'])) : 'list';
         if ($action==='save') {
             $name=isset($_POST['name']) ? sanitize_text_field(wp_unslash($_POST['name'])) : '';
             $name=substr(trim($name),0,80);
             if ($name==='') wp_send_json_error('Informe um nome.',400);
-            if (count($saved)>=25) wp_send_json_error('Limite de 25 modelos.',400);
+            if (count($saved)>=25) wp_send_json_error(\Sage\Free\I18n\Catalog::text('Limite de 25 modelos.', 'editor-ui:Limite de 25 modelos.'),400);
             $raw = $template_json !== null ? $template_json : '[]';
             // Biblioteca Sage: aplicar as mesmas regras de integridade do salvamento.
             // Rejeitar o modelo inteiro, sem eliminar blocos silenciosamente.
             if (!$this->valid_layout($raw)) {
-                wp_send_json_error('Modelo não salvo: layout inválido, com blocos incompatíveis ou tamanho excessivo.', 400);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Modelo não salvo: layout inválido, com blocos incompatíveis ou tamanho excessivo.', 'editor-ui:Modelo não salvo: layout inválido, com blocos incompatíveis ou tamanho excessivo.'), 400);
             }
             $decoded=json_decode($raw,true);
             $clean=[];
             foreach ($decoded as $item) {
                 $c=$this->clean_item($item);
-                if (!is_array($c)) wp_send_json_error('Modelo não salvo: falha na validação de um bloco.', 400);
+                if (!is_array($c)) wp_send_json_error(\Sage\Free\I18n\Catalog::text('Modelo não salvo: falha na validação de um bloco.', 'editor-ui:Modelo não salvo: falha na validação de um bloco.'), 400);
                 $clean[]=$c;
             }
             $id=wp_generate_uuid4();
@@ -152,36 +184,36 @@ class Sage_Page_Builder_Free_Alpha {
             // individual templates, to avoid excessive user_meta database writes.
             $serialized_templates = wp_json_encode($saved, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (!is_string($serialized_templates) || strlen($serialized_templates) > 8388608) {
-                wp_send_json_error('Biblioteca Sage acima de 8 MB. Remova modelos antigos antes de salvar outro.', 413);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Biblioteca Sage acima de 8 MB. Remova modelos antigos antes de salvar outro.', 'editor-ui:Biblioteca Sage acima de 8 MB. Remova modelos antigos antes de salvar outro.'), 413);
             }
             // Não anunciar sucesso até confirmar a persistência da Biblioteca Sage.
             $user_id=get_current_user_id();
             $written=update_user_meta($user_id,$key,$saved);
             if ($written === false) {
-                wp_send_json_error('Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado.', 500);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado.', 'editor-ui:Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado.'), 500);
             }
             // Verifica a leitura real do dado recém-gravado; evita falso positivo.
             wp_cache_delete($user_id, 'user_meta');
             $confirmed=get_user_meta($user_id,$key,true);
             if (!is_array($confirmed) || !isset($confirmed[$id]) || $confirmed[$id]['name'] !== $name || $confirmed[$id]['items'] !== $clean) {
-                wp_send_json_error('O modelo não pôde ser confirmado após a gravação. Verifique a Biblioteca Sage.', 500);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('O modelo não pôde ser confirmado após a gravação. Verifique a Biblioteca Sage.', 'editor-ui:O modelo não pôde ser confirmado após a gravação. Verifique a Biblioteca Sage.'), 500);
             }
         } elseif ($action==='delete') {
             // Não reportar sucesso quando o modelo não existe ou a exclusão falha.
             $id=isset($_POST['id']) ? sanitize_text_field(wp_unslash($_POST['id'])) : '';
             if ($id === '' || !isset($saved[$id])) {
-                wp_send_json_error('Modelo não encontrado; nenhuma alteração realizada.', 404);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Modelo não encontrado; nenhuma alteração realizada.', 'editor-ui:Modelo não encontrado; nenhuma alteração realizada.'), 404);
             }
             unset($saved[$id]);
             $user_id=get_current_user_id();
             $written=update_user_meta($user_id,$key,$saved);
             if ($written === false) {
-                wp_send_json_error('Não foi possível excluir o modelo. Verifique a Biblioteca Sage.', 500);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Não foi possível excluir o modelo. Verifique a Biblioteca Sage.', 'editor-ui:Não foi possível excluir o modelo. Verifique a Biblioteca Sage.'), 500);
             }
             wp_cache_delete($user_id, 'user_meta');
             $confirmed=get_user_meta($user_id,$key,true);
             if (!is_array($confirmed) || isset($confirmed[$id])) {
-                wp_send_json_error('Não foi possível confirmar a exclusão do modelo.', 500);
+                wp_send_json_error(\Sage\Free\I18n\Catalog::text('Não foi possível confirmar a exclusão do modelo.', 'editor-ui:Não foi possível confirmar a exclusão do modelo.'), 500);
             }
         } elseif ($action !== 'list') {
             wp_send_json_error('Operação de biblioteca não reconhecida.', 400);
@@ -218,7 +250,7 @@ class Sage_Page_Builder_Free_Alpha {
     }
     // Beta preparation: read-only diagnostics; does not modify any Sage content.
     public function diagnostics_page() {
-        if (!current_user_can('manage_options')) wp_die('Sem permissão.');
+        if (!current_user_can('manage_options')) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Sem permissão.', 'runtime-message:Sem permissão.')));
         global $wp_version;
         $files = ['assets/editor.js', 'assets/editor.css', 'assets/front.css', 'assets/i18n.js', 'assets/block.js', 'assets/open-editor.js'];
         $checks = [
@@ -315,14 +347,14 @@ class Sage_Page_Builder_Free_Alpha {
         return absint($value);
     }
     public function create_page() {
-        if (!current_user_can('edit_pages')) wp_die('Sem permissão.');
+        if (!current_user_can('edit_pages')) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Sem permissão.', 'runtime-message:Sem permissão.')));
         check_admin_referer('sage_builder_create');
         // Page titles must be single strings; malformed fields never reach sanitizers.
         $title_input = filter_input(INPUT_POST, 'sage_page_title', FILTER_UNSAFE_RAW);
         if (!is_string($title_input)) $title_input = '';
-        if (!is_string($title_input)) wp_die('Título inválido.', 'Sage Free', ['response'=>400]);
+        if (!is_string($title_input)) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Título inválido.', 'runtime-message:Título inválido.')), 'Sage Free', ['response'=>400]);
         $title = sanitize_text_field($title_input);
-        if ($title === '') wp_die('Informe o título da página.');
+        if ($title === '') wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Informe o título da página.', 'runtime-message:Informe o título da página.')));
         $id = wp_insert_post(['post_type'=>'page', 'post_status'=>'draft', 'post_title'=>$title], true);
         if (is_wp_error($id)) wp_die(esc_html($id->get_error_message()));
         update_post_meta($id, self::META, '[]');
@@ -332,23 +364,23 @@ class Sage_Page_Builder_Free_Alpha {
     }
     public function save_builder_page() {
         $id = $this->posted_page_id();
-        if (!$id || get_post_type($id) !== 'page' || !current_user_can('edit_post', $id)) wp_die('Página inválida ou sem permissão.', 'Sage Builder', ['response'=>403]);
+        if (!$id || get_post_type($id) !== 'page' || !current_user_can('edit_post', $id)) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Página inválida ou sem permissão.', 'runtime-message:Página inválida ou sem permissão.')), 'Sage Builder', ['response'=>403]);
         check_admin_referer('sage_builder_save_'.$id);
         // Apenas páginas que já foram criadas neste editor: nunca sobrescreve páginas antigas do Elementor.
-        if (!metadata_exists('post', $id, self::META)) wp_die('Esta página não foi criada no Sage Builder.');
+        if (!metadata_exists('post', $id, self::META)) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Esta página não foi criada no Sage Builder.', 'runtime-message:Esta página não foi criada no Sage Builder.')));
         // Reject malformed/oversized form fields before unslashing or decoding JSON.
         // WordPress forms must submit one scalar UTF-8 JSON string, never an array.
         // Do not sanitize JSON as plain text: strict schema validation below
         // preserves content safely while rejecting invalid Free blocks.
         $incoming = $this->posted_layout_json();
         if ($incoming === null) {
-            wp_die('Layout ausente, inválido ou maior que 1 MB. Nada foi sobrescrito.', 'Sage Free', ['response'=>400]);
+            wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Layout ausente, inválido ou maior que 1 MB. Nada foi sobrescrito.', 'editor-ui:Layout ausente, inválido ou maior que 1 MB. Nada foi sobrescrito.')), 'Sage Free', ['response'=>400]);
         }
         if (!is_string($incoming) || strlen($incoming)>1048576) {
-            wp_die('Layout inválido ou maior que 1 MB. Nada foi sobrescrito.', 'Sage Free', ['response'=>400]);
+            wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Layout inválido ou maior que 1 MB. Nada foi sobrescrito.', 'editor-ui:Layout inválido ou maior que 1 MB. Nada foi sobrescrito.')), 'Sage Free', ['response'=>400]);
         }
         $decoded=json_decode($incoming,true);
-        if (!is_array($decoded) || (count($decoded)>0 && array_keys($decoded)!==range(0,count($decoded)-1))) wp_die('JSON inválido. Nada foi sobrescrito.');
+        if (!is_array($decoded) || (count($decoded)>0 && array_keys($decoded)!==range(0,count($decoded)-1))) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('JSON inválido. Nada foi sobrescrito.', 'editor-ui:JSON inválido. Nada foi sobrescrito.')));
         $base = filter_input(INPUT_POST, 'sage_layout_base', FILTER_UNSAFE_RAW);
         $nonce = filter_input(INPUT_POST, '_wpnonce', FILTER_UNSAFE_RAW);
         $operations = filter_input(INPUT_POST, 'sage_pricing_operations', FILTER_UNSAFE_RAW);
@@ -359,17 +391,92 @@ class Sage_Page_Builder_Free_Alpha {
         $testimonial = filter_input(INPUT_POST, 'sage_testimonial_operations', FILTER_UNSAFE_RAW);
         $notice = filter_input(INPUT_POST, 'sage_notice_operations', FILTER_UNSAFE_RAW);
         $progress = filter_input(INPUT_POST, 'sage_progress_operations', FILTER_UNSAFE_RAW);
+        $countdown = filter_input(INPUT_POST, 'sage_countdown_operations', FILTER_UNSAFE_RAW);
+        $flipbox = filter_input(INPUT_POST, 'sage_flipbox_operations', FILTER_UNSAFE_RAW);
+        $carousel = filter_input(INPUT_POST, 'sage_carousel_operations', FILTER_UNSAFE_RAW);
+        $hotspot = filter_input(INPUT_POST, 'sage_hotspot_operations', FILTER_UNSAFE_RAW);
+        $contact = filter_input(INPUT_POST, 'sage_contact_operations', FILTER_UNSAFE_RAW);
+        $tooltip = filter_input(INPUT_POST, 'sage_tooltip_operations', FILTER_UNSAFE_RAW);
+        $modal = filter_input(INPUT_POST, 'sage_modal_operations', FILTER_UNSAFE_RAW);
+        $timeline = filter_input(INPUT_POST, 'sage_timeline_operations', FILTER_UNSAFE_RAW);
+        $compare = filter_input(INPUT_POST, 'sage_compare_operations', FILTER_UNSAFE_RAW);
+        $circle = filter_input(INPUT_POST, 'sage_circle_operations', FILTER_UNSAFE_RAW);
+        $rating = filter_input(INPUT_POST, 'sage_rating_operations', FILTER_UNSAFE_RAW);
+        $animated = filter_input(INPUT_POST, 'sage_animated_operations', FILTER_UNSAFE_RAW);
+        $badge = filter_input(INPUT_POST, 'sage_badge_operations', FILTER_UNSAFE_RAW);
+        $divider = filter_input(INPUT_POST, 'sage_divider_operations', FILTER_UNSAFE_RAW);
+        $highlightbox = filter_input(INPUT_POST, 'sage_highlightbox_operations', FILTER_UNSAFE_RAW);
+        $quotecard = filter_input(INPUT_POST, 'sage_quotecard_operations', FILTER_UNSAFE_RAW);
+        $trustseal = filter_input(INPUT_POST, 'sage_trustseal_operations', FILTER_UNSAFE_RAW);
+        $alertstrip = filter_input(INPUT_POST, 'sage_alertstrip_operations', FILTER_UNSAFE_RAW);
+        $infocard = filter_input(INPUT_POST, 'sage_infocard_operations', FILTER_UNSAFE_RAW);
+        $stepbadge = filter_input(INPUT_POST, 'sage_stepbadge_operations', FILTER_UNSAFE_RAW);
+        $progressbar = filter_input(INPUT_POST, 'sage_progressbar_operations', FILTER_UNSAFE_RAW);
+        $captiondivider = filter_input(INPUT_POST, 'sage_captiondivider_operations', FILTER_UNSAFE_RAW);
+        $trendmetric = filter_input(INPUT_POST, 'sage_trendmetric_operations', FILTER_UNSAFE_RAW);
+        $discountmeter = filter_input(INPUT_POST, 'sage_discountmeter_operations', FILTER_UNSAFE_RAW);
+        $goaltracker = filter_input(INPUT_POST, 'sage_goaltracker_operations', FILTER_UNSAFE_RAW);
+        $ringmeter = filter_input(INPUT_POST, 'sage_ringmeter_operations', FILTER_UNSAFE_RAW);
+        $thermogauge = filter_input(INPUT_POST, 'sage_thermogauge_operations', FILTER_UNSAFE_RAW);
+        $trafficlight = filter_input(INPUT_POST, 'sage_trafficlight_operations', FILTER_UNSAFE_RAW);
+        $priorityflag = filter_input(INPUT_POST, 'sage_priorityflag_operations', FILTER_UNSAFE_RAW);
+        $deadlinebadge = filter_input(INPUT_POST, 'sage_deadlinebadge_operations', FILTER_UNSAFE_RAW);
+        $stockmeter = filter_input(INPUT_POST, 'sage_stockmeter_operations', FILTER_UNSAFE_RAW);
+        $satisfaction = filter_input(INPUT_POST, 'sage_satisfaction_operations', FILTER_UNSAFE_RAW);
+        $batterylevel = filter_input(INPUT_POST, 'sage_batterylevel_operations', FILTER_UNSAFE_RAW);
+        $wifisignal = filter_input(INPUT_POST, 'sage_wifisignal_operations', FILTER_UNSAFE_RAW);
+        $heartscore = filter_input(INPUT_POST, 'sage_heartscore_operations', FILTER_UNSAFE_RAW);
+        $qualityscale = filter_input(INPUT_POST, 'sage_qualityscale_operations', FILTER_UNSAFE_RAW);
+        $riskscale = filter_input(INPUT_POST, 'sage_riskscale_operations', FILTER_UNSAFE_RAW);
+        $occupancy = filter_input(INPUT_POST, 'sage_occupancy_operations', FILTER_UNSAFE_RAW);
+        $moodscale = filter_input(INPUT_POST, 'sage_moodscale_operations', FILTER_UNSAFE_RAW);
+        $speedometer = filter_input(INPUT_POST, 'sage_speedometer_operations', FILTER_UNSAFE_RAW);
+        $medalrank = filter_input(INPUT_POST, 'sage_medalrank_operations', FILTER_UNSAFE_RAW);
+        $servicestatus = filter_input(INPUT_POST, 'sage_servicestatus_operations', FILTER_UNSAFE_RAW);
+        $projectstatus = filter_input(INPUT_POST, 'sage_projectstatus_operations', FILTER_UNSAFE_RAW);
+        $deliverystatus = filter_input(INPUT_POST, 'sage_deliverystatus_operations', FILTER_UNSAFE_RAW);
+        $paymentstatus = filter_input(INPUT_POST, 'sage_paymentstatus_operations', FILTER_UNSAFE_RAW);
+        $approvalstatus = filter_input(INPUT_POST, 'sage_approvalstatus_operations', FILTER_UNSAFE_RAW);
+        $verificationstatus = filter_input(INPUT_POST, 'sage_verificationstatus_operations', FILTER_UNSAFE_RAW);
+        $slastatus = filter_input(INPUT_POST, 'sage_slastatus_operations', FILTER_UNSAFE_RAW);
+        $connectionstatus = filter_input(INPUT_POST, 'sage_connectionstatus_operations', FILTER_UNSAFE_RAW);
+        $backupstatus = filter_input(INPUT_POST, 'sage_backupstatus_operations', FILTER_UNSAFE_RAW);
+        $maintenancestatus = filter_input(INPUT_POST, 'sage_maintenancestatus_operations', FILTER_UNSAFE_RAW);
+        $publicationstatus = filter_input(INPUT_POST, 'sage_publicationstatus_operations', FILTER_UNSAFE_RAW);
+        $syncstatus = filter_input(INPUT_POST, 'sage_syncstatus_operations', FILTER_UNSAFE_RAW);
+        $auditstatus = filter_input(INPUT_POST, 'sage_auditstatus_operations', FILTER_UNSAFE_RAW);
+        $deploymentstatus = filter_input(INPUT_POST, 'sage_deploymentstatus_operations', FILTER_UNSAFE_RAW);
+        $homologationstatus = filter_input(INPUT_POST, 'sage_homologationstatus_operations', FILTER_UNSAFE_RAW);
+        $reviewstatus = filter_input(INPUT_POST, 'sage_reviewstatus_operations', FILTER_UNSAFE_RAW);
+        $enrollmentstatus = filter_input(INPUT_POST, 'sage_enrollmentstatus_operations', FILTER_UNSAFE_RAW);
+        $supportstatus = filter_input(INPUT_POST, 'sage_supportstatus_operations', FILTER_UNSAFE_RAW);
+        $npsscore = filter_input(INPUT_POST, 'sage_npsscore_operations', FILTER_UNSAFE_RAW);
+        $safetyindex = filter_input(INPUT_POST, 'sage_safetyindex_operations', FILTER_UNSAFE_RAW);
+        $reliability = filter_input(INPUT_POST, 'sage_reliability_operations', FILTER_UNSAFE_RAW);
+        $gradient = filter_input(INPUT_POST, 'sage_gradient_operations', FILTER_UNSAFE_RAW);
+        $floating = filter_input(INPUT_POST, 'sage_floating_operations', FILTER_UNSAFE_RAW);
+        $copybutton = filter_input(INPUT_POST, 'sage_copybutton_operations', FILTER_UNSAFE_RAW);
+        $featurelist = filter_input(INPUT_POST, 'sage_featurelist_operations', FILTER_UNSAFE_RAW);
+        $profilecard = filter_input(INPUT_POST, 'sage_profilecard_operations', FILTER_UNSAFE_RAW);
+        $statcard = filter_input(INPUT_POST, 'sage_statcard_operations', FILTER_UNSAFE_RAW);
+        $datatable = filter_input(INPUT_POST, 'sage_datatable_operations', FILTER_UNSAFE_RAW);
+        $searchbar = filter_input(INPUT_POST, 'sage_searchbar_operations', FILTER_UNSAFE_RAW);
+        $whatsapp = filter_input(INPUT_POST, 'sage_whatsapp_operations', FILTER_UNSAFE_RAW);
+        $downloadbutton = filter_input(INPUT_POST, 'sage_downloadbutton_operations', FILTER_UNSAFE_RAW);
+        $ticker = filter_input(INPUT_POST, 'sage_ticker_operations', FILTER_UNSAFE_RAW);
+        $signal = filter_input(INPUT_POST, 'sage_signal_operations', FILTER_UNSAFE_RAW);
+        $steps = filter_input(INPUT_POST, 'sage_steps_operations', FILTER_UNSAFE_RAW);
         $counter = filter_input(INPUT_POST, 'sage_counter_operations', FILTER_UNSAFE_RAW);
         $menu = filter_input(INPUT_POST, 'sage_menu_operations', FILTER_UNSAFE_RAW);
         $gallery = filter_input(INPUT_POST, 'sage_gallery_operations', FILTER_UNSAFE_RAW);
-        $result = $this->save_editor_layout($id, $incoming, $base, $nonce, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery);
+        $result = $this->save_editor_layout($id, $incoming, $base, $nonce, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery, $countdown, $flipbox, $carousel, $hotspot, $contact, $tooltip, $modal, $timeline, $compare, $circle, $signal, $steps, $rating, $animated, $badge, $divider, $highlightbox, $quotecard, $gradient, $ticker, $floating, $copybutton, $featurelist, $profilecard, $statcard, $datatable, $searchbar, $whatsapp, $downloadbutton, $trustseal, $alertstrip, $infocard, $stepbadge, $progressbar, $captiondivider, $trendmetric, $discountmeter, $goaltracker, $ringmeter, $thermogauge, $trafficlight, $priorityflag, $deadlinebadge, $stockmeter, $satisfaction, $batterylevel, $wifisignal, $heartscore, $qualityscale, $riskscale, $occupancy, $moodscale, $speedometer, $medalrank, $servicestatus, $projectstatus, $deliverystatus, $paymentstatus, $approvalstatus, $verificationstatus, $slastatus, $connectionstatus, $backupstatus, $maintenancestatus, $publicationstatus, $syncstatus, $auditstatus, $deploymentstatus, $homologationstatus, $reviewstatus, $enrollmentstatus, $supportstatus, $npsscore, $safetyindex, $reliability);
         if (is_wp_error($result)) {
             $status = $result->get_error_code() === 'layout_conflict' ? 409 : ($result->get_error_code() === 'layout_invalid' ? 400 : ($result->get_error_code() === 'layout_forbidden' ? 403 : 500));
             wp_die(esc_html($result->get_error_message()), 'Sage Builder', ['response'=>(int)$status]);
         }
         $stored = get_post_meta($id, self::META, true);
         $layout_verified = is_string($stored) && $stored === $this->last_saved_raw && $this->valid_layout($stored, true);
-        if (!$layout_verified) wp_die('Não foi possível confirmar o layout gravado.', 'Sage Free', ['response'=>500]);
+        if (!$layout_verified) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Não foi possível confirmar o layout gravado.', 'editor-ui:Não foi possível confirmar o layout gravado.')), 'Sage Free', ['response'=>500]);
         Sage_Free_Sidebar_Drawer::sync_global($id, $stored);
         $this->ensure_content_block($id);
         // 1.7.163: a fingerprint of the server-read layout for post-redirect verification.
@@ -384,6 +491,9 @@ class Sage_Page_Builder_Free_Alpha {
         }
         $return_url = admin_url('admin.php?page=sage-page-builder&edit='.$id.'&saved='.($layout_verified ? '1' : '0'));
         if ($readback_fingerprint !== '') $return_url = add_query_arg('sage_readback', $readback_fingerprint, $return_url);
+        $attempt = filter_input(INPUT_POST, 'sage_save_attempt', FILTER_UNSAFE_RAW);
+        if (is_string($attempt) && preg_match('/^[a-f0-9]{32}$/D', $attempt))
+            $return_url = add_query_arg('sage_attempt', $attempt, $return_url);
         wp_safe_redirect($return_url);
         exit;
     }
@@ -402,7 +512,7 @@ class Sage_Page_Builder_Free_Alpha {
         return absint($value);
     }
     public function admin_page() {
-        if (!current_user_can('edit_pages')) wp_die('Sem permissão.');
+        if (!current_user_can('edit_pages')) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Sem permissão.', 'runtime-message:Sem permissão.')));
         $id = $this->query_page_id('edit');
         echo '<div class="wrap sage-builder-admin-wrap"><h1>Sage Page Builder</h1><div class="sage-language-switch" aria-label="Idioma da interface / Interface language"><label for="sage-interface-language">Idioma / Language</label><select id="sage-interface-language"><option value="pt_BR">Português (Brasil)</option><option value="en_US">English</option></select><span class="description">Apenas a interface / Interface only</span></div>';
         // Diagnóstico de pré-instalação do Free: apenas leitura; nunca altera opções nem conteúdo.
@@ -444,7 +554,7 @@ class Sage_Page_Builder_Free_Alpha {
                 $last_verified = get_user_meta(get_current_user_id(), '_sage_builder_last_verified_save_'.$id, true);
                 $same_as_last_save = is_array($last_verified) && isset($last_verified['hash']) && is_string($last_verified['hash']) && hash_equals($last_verified['hash'], hash('sha256', $current_stored_layout));
                 if ($same_as_last_save) {
-                    echo '<div class="notice notice-success"><p>✓ Salvamento confirmado: o layout armazenado no WordPress corresponde ao último salvamento verificado, com '.(int)count($current_decoded).' bloco(s). Esta confirmação permanece visível ao reabrir o editor. Não verifica plugins externos nem a página publicada.</p></div>';
+                    echo ('<div class="notice notice-success"><p>' . esc_html(\Sage\Free\I18n\Catalog::text('✓ Salvamento confirmado: o layout armazenado no WordPress corresponde ao último salvamento verificado, com ', 'runtime-extra:✓ Salvamento confirmado: o layout armazenado no WordPress corresponde ao último salvamento verificado, com '))).(int)count($current_decoded).(esc_html(\Sage\Free\I18n\Catalog::text(' bloco(s). Esta confirmação permanece visível ao reabrir o editor. Não verifica plugins externos nem a página publicada.', 'runtime-extra: bloco(s). Esta confirmação permanece visível ao reabrir o editor. Não verifica plugins externos nem a página publicada.')) . '</p></div>');
                 } else {
                     echo '<div class="notice notice-info"><p>✓ Layout armazenado no WordPress: '.(int)count($current_decoded).' bloco(s). A confirmação persistente de um novo salvamento estará disponível após um salvamento verificado. Nenhuma gravação foi feita por esta consulta.</p></div>';
                 }
@@ -630,7 +740,7 @@ class Sage_Page_Builder_Free_Alpha {
     public function enqueue($hook) {
         if ($hook === 'toplevel_page_sage-page-builder') {
             wp_enqueue_style('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.css', [], filemtime(plugin_dir_path(__FILE__).'assets/editor.css'));
-            wp_enqueue_script('sage-builder-i18n', plugin_dir_url(__FILE__).'assets/i18n.js', [], filemtime(plugin_dir_path(__FILE__).'assets/i18n.js'), true);
+            wp_enqueue_script('sage-builder-i18n', plugin_dir_url(__FILE__).'assets/i18n.js', ['wp-i18n'], filemtime(plugin_dir_path(__FILE__).'assets/i18n.js'), true);
             wp_enqueue_script('sage-builder-page-info-copy', plugin_dir_url(__FILE__).'assets/page-info-copy.js', [], self::VERSION, true);
             wp_enqueue_media();
             wp_enqueue_script('sage-builder-extension-registry', plugin_dir_url(__FILE__).'assets/extension-registry.js', [], self::VERSION.'-'.filemtime(__DIR__.'/assets/extension-registry.js'), true);
@@ -638,9 +748,309 @@ class Sage_Page_Builder_Free_Alpha {
             foreach (Sage_Builder_Extension_Registry::instance()->all() as $extension) {
                 if (wp_script_is($extension['editor_script'], 'registered')) $extension_dependencies[] = $extension['editor_script'];
             }
+            // Guarantee the circular Pro adapter loads before the catalog is sealed,
+            // even if extension discovery was incomplete during hook dispatch.
+            if (wp_script_is('sage-pro-steps-extension', 'registered') && !in_array('sage-pro-steps-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-steps-extension';
+            }
+            if (wp_script_is('sage-pro-signal-extension', 'registered') && !in_array('sage-pro-signal-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-signal-extension';
+            }
+            if (wp_script_is('sage-pro-featurelist-extension', 'registered') && !in_array('sage-pro-featurelist-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-featurelist-extension';
+            }
+            if (wp_script_is('sage-pro-profilecard-extension', 'registered') && !in_array('sage-pro-profilecard-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-profilecard-extension';
+            }
+            if (wp_script_is('sage-pro-statcard-extension', 'registered') && !in_array('sage-pro-statcard-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-statcard-extension';
+            }
+            if (wp_script_is('sage-pro-downloadbutton-extension', 'registered') && !in_array('sage-pro-downloadbutton-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-downloadbutton-extension';
+            }
+            if (wp_script_is('sage-pro-whatsapp-extension', 'registered') && !in_array('sage-pro-whatsapp-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-whatsapp-extension';
+            }
+            if (wp_script_is('sage-pro-searchbar-extension', 'registered') && !in_array('sage-pro-searchbar-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-searchbar-extension';
+            }
+            if (wp_script_is('sage-pro-datatable-extension', 'registered') && !in_array('sage-pro-datatable-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-datatable-extension';
+            }
+            if (wp_script_is('sage-pro-copybutton-extension', 'registered') && !in_array('sage-pro-copybutton-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-copybutton-extension';
+            }
+            if (wp_script_is('sage-pro-floating-extension', 'registered') && !in_array('sage-pro-floating-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-floating-extension';
+            }
+            if (wp_script_is('sage-pro-ticker-extension', 'registered') && !in_array('sage-pro-ticker-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-ticker-extension';
+            }
+            if (wp_script_is('sage-pro-gradient-extension', 'registered') && !in_array('sage-pro-gradient-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-gradient-extension';
+            }
+            if (wp_script_is('sage-pro-quotecard-extension', 'registered') && !in_array('sage-pro-quotecard-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-quotecard-extension';
+            }
+            if (wp_script_is('sage-pro-trustseal-extension', 'registered') && !in_array('sage-pro-trustseal-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-trustseal-extension';
+            }
+            if (wp_script_is('sage-pro-alertstrip-extension', 'registered') && !in_array('sage-pro-alertstrip-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-alertstrip-extension';
+            }
+            if (wp_script_is('sage-pro-infocard-extension', 'registered') && !in_array('sage-pro-infocard-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-infocard-extension';
+            }
+            if (wp_script_is('sage-pro-stepbadge-extension', 'registered') && !in_array('sage-pro-stepbadge-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-stepbadge-extension';
+            }
+            if (wp_script_is('sage-pro-progressbar-extension', 'registered') && !in_array('sage-pro-progressbar-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-progressbar-extension';
+            }
+            if (wp_script_is('sage-pro-captiondivider-extension', 'registered') && !in_array('sage-pro-captiondivider-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-captiondivider-extension';
+            }
+            if (wp_script_is('sage-pro-discountmeter-extension', 'registered') && !in_array('sage-pro-discountmeter-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-discountmeter-extension';
+            }
+            if (wp_script_is('sage-pro-goaltracker-extension', 'registered') && !in_array('sage-pro-goaltracker-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-goaltracker-extension';
+            }
+            if (wp_script_is('sage-pro-ringmeter-extension', 'registered') && !in_array('sage-pro-ringmeter-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-ringmeter-extension';
+            }
+            if (wp_script_is('sage-pro-thermogauge-extension', 'registered') && !in_array('sage-pro-thermogauge-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-thermogauge-extension';
+            }
+            if (wp_script_is('sage-pro-trafficlight-extension', 'registered') && !in_array('sage-pro-trafficlight-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-trafficlight-extension';
+            }
+            if (wp_script_is('sage-pro-priorityflag-extension', 'registered') && !in_array('sage-pro-priorityflag-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-priorityflag-extension';
+            }
+            if (wp_script_is('sage-pro-deadlinebadge-extension', 'registered') && !in_array('sage-pro-deadlinebadge-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-deadlinebadge-extension';
+            }
+            if (wp_script_is('sage-pro-stockmeter-extension', 'registered') && !in_array('sage-pro-stockmeter-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-stockmeter-extension';
+            }
+            if (wp_script_is('sage-pro-satisfaction-extension', 'registered') && !in_array('sage-pro-satisfaction-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-satisfaction-extension';
+            }
+            if (wp_script_is('sage-pro-batterylevel-extension', 'registered') && !in_array('sage-pro-batterylevel-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-batterylevel-extension';
+            }
+            if (wp_script_is('sage-pro-wifisignal-extension', 'registered') && !in_array('sage-pro-wifisignal-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-wifisignal-extension';
+            }
+            if (wp_script_is('sage-pro-heartscore-extension', 'registered') && !in_array('sage-pro-heartscore-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-heartscore-extension';
+            }
+            if (wp_script_is('sage-pro-qualityscale-extension', 'registered') && !in_array('sage-pro-qualityscale-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-qualityscale-extension';
+            }
+            if (wp_script_is('sage-pro-riskscale-extension', 'registered') && !in_array('sage-pro-riskscale-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-riskscale-extension';
+            }
+            if (wp_script_is('sage-pro-occupancy-extension', 'registered') && !in_array('sage-pro-occupancy-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-occupancy-extension';
+            }
+            if (wp_script_is('sage-pro-moodscale-extension', 'registered') && !in_array('sage-pro-moodscale-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-moodscale-extension';
+            }
+            if (wp_script_is('sage-pro-speedometer-extension', 'registered') && !in_array('sage-pro-speedometer-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-speedometer-extension';
+            }
+            if (wp_script_is('sage-pro-medalrank-extension', 'registered') && !in_array('sage-pro-medalrank-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-medalrank-extension';
+            }
+            if (wp_script_is('sage-pro-servicestatus-extension', 'registered') && !in_array('sage-pro-servicestatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-servicestatus-extension';
+            }
+            if (wp_script_is('sage-pro-projectstatus-extension', 'registered') && !in_array('sage-pro-projectstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-projectstatus-extension';
+            }
+            if (wp_script_is('sage-pro-deliverystatus-extension', 'registered') && !in_array('sage-pro-deliverystatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-deliverystatus-extension';
+            }
+            if (wp_script_is('sage-pro-paymentstatus-extension', 'registered') && !in_array('sage-pro-paymentstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-paymentstatus-extension';
+            }
+            if (wp_script_is('sage-pro-approvalstatus-extension', 'registered') && !in_array('sage-pro-approvalstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-approvalstatus-extension';
+            }
+            if (wp_script_is('sage-pro-verificationstatus-extension', 'registered') && !in_array('sage-pro-verificationstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-verificationstatus-extension';
+            }
+            if (wp_script_is('sage-pro-slastatus-extension', 'registered') && !in_array('sage-pro-slastatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-slastatus-extension';
+            }
+            if (wp_script_is('sage-pro-connectionstatus-extension', 'registered') && !in_array('sage-pro-connectionstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-connectionstatus-extension';
+            }
+            if (wp_script_is('sage-pro-backupstatus-extension', 'registered') && !in_array('sage-pro-backupstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-backupstatus-extension';
+            }
+            if (wp_script_is('sage-pro-maintenancestatus-extension', 'registered') && !in_array('sage-pro-maintenancestatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-maintenancestatus-extension';
+            }
+            if (wp_script_is('sage-pro-publicationstatus-extension', 'registered') && !in_array('sage-pro-publicationstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-publicationstatus-extension';
+            }
+            // Load the Pro synchronization adapter as a dependency of extensions-ready.
+            // The adapter must run before the JS registry is sealed. Rely on the
+            // registered provider contract, not the save-ready status of the layout.
+            $sync_provider = Sage_Builder_Extension_Registry::instance()->get('sage-pro/syncstatus');
+            if (is_array($sync_provider)) {
+                $sync_handle = 'sage-pro-syncstatus-extension';
+                if (!wp_script_is($sync_handle, 'registered')) {
+                    $sync_plugin = WP_PLUGIN_DIR . '/sage-page-builder-pro/sage-page-builder-pro.php';
+                    $sync_file = dirname($sync_plugin) . '/assets/syncstatus-extension.js';
+                    if (is_file($sync_file)) {
+                        wp_register_script(
+                            $sync_handle,
+                            plugins_url('assets/syncstatus-extension.js', $sync_plugin),
+                            ['sage-builder-extension-registry'],
+                            (string) filemtime($sync_file),
+                            true
+                        );
+                    }
+                }
+                if (wp_script_is($sync_handle, 'registered') && !in_array($sync_handle, $extension_dependencies, true)) {
+                    $extension_dependencies[] = $sync_handle;
+                }
+            }
+            // Load the Pro audit adapter as a dependency of extensions-ready.
+            // The adapter must run before the JS registry is sealed. Rely on the
+            // registered provider contract, not the save-ready status of the layout.
+            $audit_provider = Sage_Builder_Extension_Registry::instance()->get('sage-pro/auditstatus');
+            if (is_array($audit_provider)) {
+                $audit_handle = 'sage-pro-auditstatus-extension';
+                if (!wp_script_is($audit_handle, 'registered')) {
+                    $audit_plugin = WP_PLUGIN_DIR . '/sage-page-builder-pro/sage-page-builder-pro.php';
+                    $audit_file = dirname($audit_plugin) . '/assets/auditstatus-extension.js';
+                    if (is_file($audit_file)) {
+                        wp_register_script(
+                            $audit_handle,
+                            plugins_url('assets/auditstatus-extension.js', $audit_plugin),
+                            ['sage-builder-extension-registry'],
+                            (string) filemtime($audit_file),
+                            true
+                        );
+                    }
+                }
+                if (wp_script_is($audit_handle, 'registered') && !in_array($audit_handle, $extension_dependencies, true)) {
+                    $extension_dependencies[] = $audit_handle;
+                }
+            }
+            // Load the Pro audit adapter as a dependency of extensions-ready.
+            // The adapter must run before the JS registry is sealed. Rely on the
+            // registered provider contract, not the save-ready status of the layout.
+            $audit_provider = Sage_Builder_Extension_Registry::instance()->get('sage-pro/auditstatus');
+            if (is_array($audit_provider)) {
+                $audit_handle = 'sage-pro-auditstatus-extension';
+                if (!wp_script_is($audit_handle, 'registered')) {
+                    $audit_plugin = WP_PLUGIN_DIR . '/sage-page-builder-pro/sage-page-builder-pro.php';
+                    $audit_file = dirname($audit_plugin) . '/assets/auditstatus-extension.js';
+                    if (is_file($audit_file)) {
+                        wp_register_script(
+                            $audit_handle,
+                            plugins_url('assets/auditstatus-extension.js', $audit_plugin),
+                            ['sage-builder-extension-registry'],
+                            (string) filemtime($audit_file),
+                            true
+                        );
+                    }
+                }
+                if (wp_script_is($audit_handle, 'registered') && !in_array($audit_handle, $extension_dependencies, true)) {
+                    $extension_dependencies[] = $audit_handle;
+                }
+            }
+            // Load the Pro audit adapter as a dependency of extensions-ready.
+            // The adapter must run before the JS registry is sealed. Rely on the
+            // registered provider contract, not the save-ready status of the layout.
+            $audit_provider = Sage_Builder_Extension_Registry::instance()->get('sage-pro/syncstatus');
+            if (is_array($audit_provider)) {
+                $audit_handle = 'sage-pro-syncstatus-extension';
+                if (!wp_script_is($audit_handle, 'registered')) {
+                    $audit_plugin = WP_PLUGIN_DIR . '/sage-page-builder-pro/sage-page-builder-pro.php';
+                    $audit_file = dirname($audit_plugin) . '/assets/syncstatus-extension.js';
+                    if (is_file($audit_file)) {
+                        wp_register_script(
+                            $audit_handle,
+                            plugins_url('assets/syncstatus-extension.js', $audit_plugin),
+                            ['sage-builder-extension-registry'],
+                            (string) filemtime($audit_file),
+                            true
+                        );
+                    }
+                }
+                if (wp_script_is($audit_handle, 'registered') && !in_array($audit_handle, $extension_dependencies, true)) {
+                    $extension_dependencies[] = $audit_handle;
+                }
+            }
+            // Load the Pro audit adapter as a dependency of extensions-ready.
+            // The adapter must run before the JS registry is sealed. Rely on the
+            // registered provider contract, not the save-ready status of the layout.
+            $audit_provider = Sage_Builder_Extension_Registry::instance()->get('sage-pro/deploymentstatus');
+            if (is_array($audit_provider)) {
+                $audit_handle = 'sage-pro-deploymentstatus-extension';
+                if (!wp_script_is($audit_handle, 'registered')) {
+                    $audit_plugin = WP_PLUGIN_DIR . '/sage-page-builder-pro/sage-page-builder-pro.php';
+                    $audit_file = dirname($audit_plugin) . '/assets/deploymentstatus-extension.js';
+                    if (is_file($audit_file)) {
+                        wp_register_script(
+                            $audit_handle,
+                            plugins_url('assets/deploymentstatus-extension.js', $audit_plugin),
+                            ['sage-builder-extension-registry'],
+                            (string) filemtime($audit_file),
+                            true
+                        );
+                    }
+                }
+                if (wp_script_is($audit_handle, 'registered') && !in_array($audit_handle, $extension_dependencies, true)) {
+                    $extension_dependencies[] = $audit_handle;
+                }
+            }
+            if (wp_script_is('sage-pro-enrollmentstatus-extension', 'registered') && !in_array('sage-pro-enrollmentstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-enrollmentstatus-extension';
+            }
+            if (wp_script_is('sage-pro-supportstatus-extension', 'registered') && !in_array('sage-pro-supportstatus-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-supportstatus-extension';
+            }
+            if (wp_script_is('sage-pro-npsscore-extension', 'registered') && !in_array('sage-pro-npsscore-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-npsscore-extension';
+            }
+            if (wp_script_is('sage-pro-safetyindex-extension', 'registered') && !in_array('sage-pro-safetyindex-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-safetyindex-extension';
+            }
+            if (wp_script_is('sage-pro-reliability-extension', 'registered') && !in_array('sage-pro-reliability-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-reliability-extension';
+            }
+            if (wp_script_is('sage-pro-trendmetric-extension', 'registered') && !in_array('sage-pro-trendmetric-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-trendmetric-extension';
+            }
+            if (wp_script_is('sage-pro-highlightbox-extension', 'registered') && !in_array('sage-pro-highlightbox-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-highlightbox-extension';
+            }
+            if (wp_script_is('sage-pro-divider-extension', 'registered') && !in_array('sage-pro-divider-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-divider-extension';
+            }
+            if (wp_script_is('sage-pro-badge-extension', 'registered') && !in_array('sage-pro-badge-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-badge-extension';
+            }
+            if (wp_script_is('sage-pro-animated-extension', 'registered') && !in_array('sage-pro-animated-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-animated-extension';
+            }
+            if (wp_script_is('sage-pro-rating-extension', 'registered') && !in_array('sage-pro-rating-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-rating-extension';
+            }
+            if (wp_script_is('sage-pro-circle-extension', 'registered') && !in_array('sage-pro-circle-extension', $extension_dependencies, true)) {
+                $extension_dependencies[] = 'sage-pro-circle-extension';
+            }
             wp_enqueue_script('sage-builder-extensions-ready', plugin_dir_url(__FILE__).'assets/extensions-ready.js', $extension_dependencies, self::VERSION.'-'.filemtime(__DIR__.'/assets/extensions-ready.js'), true);
             wp_enqueue_script('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.js', ['media-views', 'sage-builder-extensions-ready'], self::VERSION.'-'.filemtime(plugin_dir_path(__FILE__).'assets/editor.js'), true);
-            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION,'menuSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu'),'gallerySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery'),'pricingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing'),'accordionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/accordion'),'tabsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tabs'),'ctaSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/cta'),'testimonialSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/testimonial'),'noticeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/notice'),'counterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/counter'),'progressSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progress')]);
+            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION,'menuSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu'),'gallerySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery'),'mixedSave'=>1,'pricingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing'),'accordionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/accordion'),'tabsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tabs'),'ctaSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/cta'),'testimonialSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/testimonial'),'noticeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/notice'),'counterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/counter'),'countdownSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/countdown'),'flipboxSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/flipbox'),'carouselSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/carousel'),'hotspotSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/hotspot'),'contactSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/contact'),'tooltipSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tooltip'),'modalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/modal'),'timelineSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/timeline'),'compareSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/compare'),'circleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/circle'),'ratingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/rating'),'animatedSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/animated'),'badgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/badge'),'dividerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/divider'),'highlightboxSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/highlightbox'),'quotecardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/quotecard'),'trustsealSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trustseal'),'alertstripSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/alertstrip'),'infocardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/infocard'),'stepbadgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stepbadge'),'progressbarSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progressbar'),'captiondividerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/captiondivider'),'trendmetricSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trendmetric'),'discountmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/discountmeter'),'goaltrackerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/goaltracker'),'ringmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ringmeter'),'thermogaugeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/thermogauge'),'trafficlightSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trafficlight'),'priorityflagSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/priorityflag'),'deadlinebadgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deadlinebadge'),'stockmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stockmeter'),'satisfactionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/satisfaction'),'batterylevelSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/batterylevel'),'wifisignalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/wifisignal'),'heartscoreSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/heartscore'),'qualityscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/qualityscale'),'riskscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/riskscale'),'occupancySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/occupancy'),'moodscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/moodscale'),'speedometerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/speedometer'),'medalrankSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/medalrank'),'servicestatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/servicestatus'),'projectstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/projectstatus'),'deliverystatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deliverystatus'),'paymentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/paymentstatus'),'approvalstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/approvalstatus'),'verificationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/verificationstatus'),'slastatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/slastatus'),'connectionstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/connectionstatus'),'backupstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/backupstatus'),'maintenancestatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/maintenancestatus'),'publicationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/publicationstatus'),'syncstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/syncstatus'),'auditstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/auditstatus'),'deploymentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deploymentstatus'),'homologationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/homologationstatus'),'reviewstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reviewstatus'),'enrollmentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/enrollmentstatus'),'supportstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/supportstatus'),'npsscoreSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/npsscore'),'safetyindexSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/safetyindex'),'reliabilitySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reliability'),'gradientSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gradient'),'floatingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/floating'),'copybuttonSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/copybutton'),'featurelistSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/featurelist'),'profilecardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/profilecard'),'statcardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/statcard'),'datatableSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/datatable'),'searchbarSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/searchbar'),'whatsappSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/whatsapp'),'downloadbuttonSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/downloadbutton'),'tickerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ticker'),'signalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/signal'),'stepsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/steps'),'progressSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progress')]);
             // Correção defensiva para catálogos antigos retidos em cache de navegador/CDN.
             return;
         }
@@ -1074,11 +1484,59 @@ class Sage_Page_Builder_Free_Alpha {
         return $clean;
     }
     /** The existing admin-post handler is the only editor transport. */
-    public function save_editor_layout($post_id, $raw, $expected_hash, $nonce, $operations = null, $revision = null, $accordion = null, $tabs = null, $cta = null, $testimonial = null, $notice = null, $progress = null, $counter = null, $menu = null, $gallery = null) {
-        if (!is_int($post_id) || $post_id < 1 || get_post_type($post_id) !== 'page' || !current_user_can('edit_post', $post_id)) return new WP_Error('layout_forbidden', 'Página inválida ou sem permissão.');
+    public function save_editor_layout($post_id, $raw, $expected_hash, $nonce, $operations = null, $revision = null, $accordion = null, $tabs = null, $cta = null, $testimonial = null, $notice = null, $progress = null, $counter = null, $menu = null, $gallery = null, $countdown = null, $flipbox = null, $carousel = null, $hotspot = null, $contact = null, $tooltip = null, $modal = null, $timeline = null, $compare = null, $circle = null, $signal = null, $steps = null, $rating = null, $animated = null, $badge = null, $divider = null, $highlightbox = null, $quotecard = null, $gradient = null, $ticker = null, $floating = null, $copybutton = null, $featurelist = null, $profilecard = null, $statcard = null, $datatable = null, $searchbar = null, $whatsapp = null, $downloadbutton = null, $trustseal = null, $alertstrip = null, $infocard = null, $stepbadge = null, $progressbar = null, $captiondivider = null, $trendmetric = null, $discountmeter = null, $goaltracker = null, $ringmeter = null, $thermogauge = null, $trafficlight = null, $priorityflag = null, $deadlinebadge = null, $stockmeter = null, $satisfaction = null, $batterylevel = null, $wifisignal = null, $heartscore = null, $qualityscale = null, $riskscale = null, $occupancy = null, $moodscale = null, $speedometer = null, $medalrank = null, $servicestatus = null, $projectstatus = null, $deliverystatus = null, $paymentstatus = null, $approvalstatus = null, $verificationstatus = null, $slastatus = null, $connectionstatus = null, $backupstatus = null, $maintenancestatus = null, $publicationstatus = null, $syncstatus = null, $auditstatus = null, $deploymentstatus = null, $homologationstatus = null, $reviewstatus = null, $enrollmentstatus = null, $supportstatus = null, $npsscore = null, $safetyindex = null, $reliability = null) {
+        if (!is_int($post_id) || $post_id < 1 || get_post_type($post_id) !== 'page' || !current_user_can('edit_post', $post_id)) return new WP_Error('layout_forbidden', \Sage\Free\I18n\Catalog::text('Página inválida ou sem permissão.', 'runtime-message:Página inválida ou sem permissão.'));
         if (!is_string($nonce) || !wp_verify_nonce($nonce, 'sage_builder_save_'.$post_id)) return new WP_Error('layout_nonce', 'Sessão expirada. Recarregue o editor.');
-        if (!$this->store_layout($post_id, $raw, $expected_hash, true, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery)) return $this->last_save_error;
+        $mixed = filter_input(INPUT_POST, 'sage_mixed_layout', FILTER_UNSAFE_RAW);
+        if ($mixed !== null) {
+            if (!is_string($mixed)) return new WP_Error('layout_invalid', \Sage\Free\I18n\Catalog::text('Envelope de salvamento inválido.', 'runtime-extra:Envelope de salvamento inválido.'));
+            $attempt = filter_input(INPUT_POST, 'sage_save_attempt', FILTER_UNSAFE_RAW);
+            if (!is_string($attempt) || !preg_match('/^[a-f0-9]{32}$/D', $attempt))
+                return new WP_Error('layout_invalid', 'Identificação do envio ausente ou inválida. Nenhuma alteração realizada.');
+            foreach ($_POST as $key => $value) {
+                if ($key === 'sage_multi_pro_append' || preg_match('/^sage_[a-z0-9_-]+_operations$/D', (string)$key))
+                    return new WP_Error('layout_invalid', \Sage\Free\I18n\Catalog::text('Protocolos de salvamento incompatíveis.', 'runtime-extra:Protocolos de salvamento incompatíveis.'));
+            }
+            return $this->save_mixed_editor_layout($post_id, $raw, $expected_hash, $revision, $mixed);
+        }
+        $multi_append = filter_input(INPUT_POST, 'sage_multi_pro_append', FILTER_UNSAFE_RAW);
+        if ($multi_append !== null) {
+            // The batch endpoint cannot be combined with any legacy per-widget operation.
+            foreach ($_POST as $key => $value) {
+                if (preg_match('/^sage_[a-z0-9_-]+_operations$/D', (string)$key)
+                    && $key !== 'sage_multi_pro_append' && is_string($value) && $value !== '')
+                    return new WP_Error('layout_invalid', 'Operações Pro incompatíveis. Nenhuma alteração realizada.');
+            }
+            if (!$this->store_verified_multi_pro_append($post_id, $raw, $expected_hash, $revision, $multi_append))
+                return $this->last_save_error;
+            return true;
+        }
+        if (!$this->store_layout($post_id, $raw, $expected_hash, true, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery, $countdown, $flipbox, $carousel, $hotspot, $contact, $tooltip, $modal, $timeline, $compare, $circle, $signal, $steps, $rating, $animated, $badge, $divider, $highlightbox, $quotecard, $gradient, $ticker, $floating, $copybutton, $featurelist, $profilecard, $statcard, $datatable, $searchbar, $whatsapp, $downloadbutton, $trustseal, $alertstrip, $infocard, $stepbadge, $progressbar, $captiondivider, $trendmetric, $discountmeter, $goaltracker, $ringmeter, $thermogauge, $trafficlight, $priorityflag, $deadlinebadge, $stockmeter, $satisfaction, $batterylevel, $wifisignal, $heartscore, $qualityscale, $riskscale, $occupancy, $moodscale, $speedometer, $medalrank, $servicestatus, $projectstatus, $deliverystatus, $paymentstatus, $approvalstatus, $verificationstatus, $slastatus, $connectionstatus, $backupstatus, $maintenancestatus, $publicationstatus, $syncstatus, $auditstatus, $deploymentstatus, $homologationstatus, $reviewstatus, $enrollmentstatus, $supportstatus, $npsscore, $safetyindex, $reliability)) return $this->last_save_error;
         return true;
+    }
+    /** Called only after the shared page capability and nonce checks. */
+    private function save_mixed_editor_layout($post_id, $raw, $expected_hash, $revision, $wire) {
+        if (!is_string($raw) || !$this->valid_layout($raw, true)
+            || !is_string($expected_hash) || !preg_match('/^[a-f0-9]{64}$/D', $expected_hash))
+            return new WP_Error('layout_invalid', 'Estrutura do layout inválida. Nenhuma alteração realizada.');
+        $storage = new Sage_Builder_Layout_Storage();
+        $row = $storage->read($post_id);
+        if (is_wp_error($row)) return $row;
+        if (!Sage_Builder_Layout_Storage::valid_revision($revision) || $revision !== $row['revision']
+            || !hash_equals($expected_hash, hash('sha256', $row['meta_value'])))
+            return new WP_Error('layout_conflict', 'O layout mudou em outra edição. Nada foi sobrescrito.');
+        if (!$this->valid_layout($row['meta_value'], true))
+            return new WP_Error('layout_invalid', \Sage\Free\I18n\Catalog::text('Layout salvo inválido. Nenhuma alteração realizada.', 'runtime-extra:Layout salvo inválido. Nenhuma alteração realizada.'));
+        try {
+            $encoded = Sage_Builder_Mixed_Layout_Projector::project($row['meta_value'], $raw, $wire, self::FREE_WIDGETS,
+                function ($item, $nested) {
+                    if (!$this->valid_layout_item($item, $nested, false)) return false;
+                    return $this->clean_item($item, $nested ? 1 : 0);
+                });
+        } catch (\Throwable $error) { $encoded = false; }
+        if ($encoded === false)
+            return new WP_Error('layout_invalid', 'Um bloco ou sua origem não passou pela validação. Nenhuma alteração realizada.');
+        return $this->commit_editor_layout($storage, $post_id, $row, $encoded) ? true : $this->last_save_error;
     }
     private function prepare_pricing_edits($incoming, $old, &$edits, $prefix = array()) {
         foreach ($incoming as $index => &$item) {
@@ -1194,7 +1652,85 @@ class Sage_Page_Builder_Free_Alpha {
     private function grid_cell_capacity($item) {
         return min(4, max(2, (int)($item['gridCols'] ?? 2))) * min(3, max(1, (int)($item['gridRows'] ?? 2)));
     }
-    private function store_layout($post_id, $raw, $expected_hash = null, $allow_pricing = false, $operations = null, $revision = null, $accordion = null, $tabs = null, $cta = null, $testimonial = null, $notice = null, $progress = null, $counter = null, $menu = null, $gallery = null) {
+    /** Strict, atomic multi-type Pro append, without editing ANY existing block. */
+    private function store_verified_multi_pro_append($post_id, $raw, $expected_hash, $revision, $wire) {
+        $this->last_save_error = new WP_Error('layout_invalid', 'Dados inválidos. Nenhuma alteração realizada.');
+        if (!is_string($wire) || strlen($wire) > 1048576 || !is_string($raw)
+            || strlen($raw) > 1048576 || !$this->valid_layout($raw, true)
+            || !is_string($expected_hash) || !preg_match('/^[a-f0-9]{64}$/D', $expected_hash)) return false;
+        $storage = new Sage_Builder_Layout_Storage();
+        $row = $storage->read($post_id);
+        if (is_wp_error($row)) { $this->last_save_error = $row; return false; }
+        $existing = $row['meta_value'];
+        if (!Sage_Builder_Layout_Storage::valid_revision($revision) || $row['revision'] !== $revision
+            || !hash_equals($expected_hash, hash('sha256', $existing))) {
+            $this->last_save_error = new WP_Error('layout_conflict', 'O layout mudou em outra edição. Nada foi sobrescrito.');
+            return false;
+        }
+        if (!$this->valid_layout($existing, true)) return false;
+        $before = json_decode($existing, false, 512, JSON_BIGINT_AS_STRING);
+        $after = json_decode($raw, false, 512, JSON_BIGINT_AS_STRING);
+        $commands = json_decode($wire, false, 512, JSON_BIGINT_AS_STRING);
+        if (!is_array($before) || !is_array($after) || !is_array($commands)
+            || count($commands) < 1 || count($commands) > 150
+            || count($after) !== count($before) + count($commands) || count($after) > 150) return false;
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        foreach ($before as $i => $old) {
+            if (wp_json_encode($old, $flags) !== wp_json_encode($after[$i], $flags)) return false;
+        }
+        $registry = Sage_Builder_Extension_Registry::instance();
+        $has_pro = false;
+        foreach ($commands as $i => $cmd) {
+            if (!$cmd instanceof stdClass || count(get_object_vars($cmd)) !== 2
+                || !is_string($cmd->type ?? null) || !($cmd->item ?? null) instanceof stdClass
+                || ($cmd->item->type ?? null) !== $cmd->type
+                || !preg_match('/^[a-z][a-z0-9-]{1,50}$/D', $cmd->type)
+                || wp_json_encode($cmd->item, $flags) !== wp_json_encode($after[count($before) + $i], $flags)) return false;
+            // The Pro decorative divider shares its historical `type` with the Free divider.
+            // Recognize only the complete, exact Pro shape; let its registered Pro
+            // validator verify the values. Other dividers keep the Free sanitizer.
+            $pro_divider_shape = Sage_Builder_Widget_Provider::is_pro_divider($cmd->item);
+            if (in_array($cmd->type, self::FREE_WIDGETS, true) && !$pro_divider_shape) {
+                // Reuse the normal Free sanitizer; never trust an appended Free item as opaque data.
+                // Containers/grades have nested children and must use the standard save path.
+                if (in_array($cmd->type, ['columns','grid'], true)) return false;
+                $free = json_decode(wp_json_encode($cmd->item, $flags), true);
+                if (!$this->valid_layout_item($free, false, false)) return false;
+                $clean = $this->clean_item($free);
+                if (!is_array($clean)) return false;
+                $after[count($before) + $i] = json_decode(wp_json_encode($clean, $flags));
+            } else {
+                $extension = $cmd->type === 'navmenu' ? 'sage-pro/menu' : ($cmd->type === 'pro-gallery' ? 'sage-pro/gallery' : 'sage-pro/'.$cmd->type);
+                if (!$registry->has_saver($extension)) {
+                    $this->last_save_error = new WP_Error('layout_invalid', sprintf('Widget Pro %d (%s): validador indisponível. Nenhuma alteração realizada.', $i + 1, $cmd->type));
+                    return false;
+                }
+                // Pricing's original validator is an array-to-array edit validator.
+                // Validate a new card against an empty immutable schema rather than
+                // passing null (which would reject every new Pricing card).
+                if ($cmd->type === 'pricing') {
+                    $pricing_base = array('type'=>'pricing','name'=>'','price'=>'','currency'=>'',
+                        'period'=>'','description'=>'','features'=>'','buttonText'=>'',
+                        'url'=>'','highlight'=>false);
+                    $pricing_incoming = json_decode(wp_json_encode($cmd->item, $flags), true);
+                    $valid_pro = is_array($pricing_incoming)
+                        && $registry->validate_edit($extension, $pricing_incoming, $pricing_base) === true;
+                } else {
+                    $valid_pro = $registry->validate_edit($extension, $cmd->item, null) === true;
+                }
+                if (!$valid_pro) {
+                    $this->last_save_error = new WP_Error('layout_invalid', sprintf('Widget Pro %d (%s): dados rejeitados pelo validador. Nenhuma alteração realizada.', $i + 1, $cmd->type));
+                    return false;
+                }
+                $has_pro = true;
+            }
+        }
+        if (!$has_pro) return false;
+        $encoded = wp_json_encode($after, $flags);
+        return is_string($encoded) && strlen($encoded) <= 1048576
+            && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+    }
+    private function store_layout($post_id, $raw, $expected_hash = null, $allow_pricing = false, $operations = null, $revision = null, $accordion = null, $tabs = null, $cta = null, $testimonial = null, $notice = null, $progress = null, $counter = null, $menu = null, $gallery = null, $countdown = null, $flipbox = null, $carousel = null, $hotspot = null, $contact = null, $tooltip = null, $modal = null, $timeline = null, $compare = null, $circle = null, $signal = null, $steps = null, $rating = null, $animated = null, $badge = null, $divider = null, $highlightbox = null, $quotecard = null, $gradient = null, $ticker = null, $floating = null, $copybutton = null, $featurelist = null, $profilecard = null, $statcard = null, $datatable = null, $searchbar = null, $whatsapp = null, $downloadbutton = null, $trustseal = null, $alertstrip = null, $infocard = null, $stepbadge = null, $progressbar = null, $captiondivider = null, $trendmetric = null, $discountmeter = null, $goaltracker = null, $ringmeter = null, $thermogauge = null, $trafficlight = null, $priorityflag = null, $deadlinebadge = null, $stockmeter = null, $satisfaction = null, $batterylevel = null, $wifisignal = null, $heartscore = null, $qualityscale = null, $riskscale = null, $occupancy = null, $moodscale = null, $speedometer = null, $medalrank = null, $servicestatus = null, $projectstatus = null, $deliverystatus = null, $paymentstatus = null, $approvalstatus = null, $verificationstatus = null, $slastatus = null, $connectionstatus = null, $backupstatus = null, $maintenancestatus = null, $publicationstatus = null, $syncstatus = null, $auditstatus = null, $deploymentstatus = null, $homologationstatus = null, $reviewstatus = null, $enrollmentstatus = null, $supportstatus = null, $npsscore = null, $safetyindex = null, $reliability = null) {
         $this->last_save_error = new WP_Error('layout_invalid', 'Dados inválidos. Nenhuma alteração realizada.');
         if (!is_string($expected_hash) || !preg_match('/^[a-f0-9]{64}$/D', $expected_hash) || !is_string($raw) || strlen($raw)>1048576 || !preg_match('/^\s*\[/',$raw) || !$this->valid_layout($raw, true)) return false;
         $storage = new Sage_Builder_Layout_Storage();
@@ -1202,68 +1738,999 @@ class Sage_Page_Builder_Free_Alpha {
         if (is_wp_error($row)) { $this->last_save_error=$row; return false; }
         $existing = $row['meta_value'];
         if (!Sage_Builder_Layout_Storage::valid_revision($revision) || $row['revision'] !== $revision
-            || !hash_equals($expected_hash, hash('sha256', $existing))) { $this->last_save_error=new WP_Error('layout_conflict', 'O layout mudou em outra edição. Recarregue e compare antes de salvar. Nada foi sobrescrito por esta tentativa.'); return false; }
+            || !hash_equals($expected_hash, hash('sha256', $existing))) { $this->last_save_error=new WP_Error('layout_conflict', \Sage\Free\I18n\Catalog::text('O layout mudou em outra edição. Recarregue e compare antes de salvar. Nada foi sobrescrito por esta tentativa.', 'runtime-extra:O layout mudou em outra edição. Recarregue e compare antes de salvar. Nada foi sobrescrito por esta tentativa.')); return false; }
         if (!$this->valid_layout($existing, true)) return false;
         $incoming=json_decode($raw,true); $old=json_decode($existing,true); $edits=array();
-        if ($gallery !== null) {
-            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
-                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
-                || $counter !== null || $menu !== null || !is_string($gallery) || strlen($gallery) > 1048576
-                || !class_exists('Sage_Pro_Gallery_Operations')
-                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery')) return false;
-            $encoded = Sage_Pro_Gallery_Operations::project($post_id, $existing, $raw, $gallery);
-            if (is_wp_error($encoded)) { $this->last_save_error = $encoded; return false; }
+        if ($downloadbutton !== null) {
+            if ($whatsapp !== null || $searchbar !== null || $datatable !== null || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null || $featurelist !== null || $profilecard !== null) return false;
+            if (!$allow_pricing || !is_string($downloadbutton) || strlen($downloadbutton) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/downloadbutton')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $downloadbutton, 'downloadbutton');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $downloadbutton, 'downloadbutton');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
-        if ($menu !== null) {
+
+        if ($whatsapp !== null) {
+            if ($searchbar !== null || $datatable !== null || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null || $featurelist !== null || $profilecard !== null) return false;
+            if (!$allow_pricing || !is_string($whatsapp) || strlen($whatsapp) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/whatsapp')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $whatsapp, 'whatsapp');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $whatsapp, 'whatsapp');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+
+        if ($searchbar !== null) {
+            if ($datatable !== null || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null || $featurelist !== null || $profilecard !== null) return false;
+            if (!$allow_pricing || !is_string($searchbar) || strlen($searchbar) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/searchbar')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $searchbar, 'searchbar');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $searchbar, 'searchbar');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+
+        if ($datatable !== null) {
+            if ($operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null || $featurelist !== null || $profilecard !== null) return false;
+            if (!$allow_pricing || !is_string($datatable) || strlen($datatable) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/datatable')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $datatable, 'datatable');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $datatable, 'datatable');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+
+        if ($statcard !== null) {
+            if ($datatable !== null || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null || $featurelist !== null || $profilecard !== null) return false;
+            if (!$allow_pricing || !is_string($statcard) || strlen($statcard) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/statcard')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $statcard, 'statcard');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $statcard, 'statcard');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+
+        if ($profilecard !== null && ($operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null || $featurelist !== null)) return false;
+        if ($profilecard !== null) {
+            if (!$allow_pricing || !is_string($profilecard) || strlen($profilecard) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/profilecard')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $profilecard, 'profilecard');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $profilecard, 'profilecard');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+
+        if ($quotecard !== null) {
             if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
-                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null
-                || !is_string($menu) || strlen($menu)>1048576 || !class_exists('Sage_Pro_Menu_Operations')
-                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu')) return false;
-            $encoded = Sage_Pro_Menu_Operations::project($post_id, $existing, $raw, $menu);
-            if (is_wp_error($encoded)) { $this->last_save_error=$encoded; return false; }
-            return $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $trustseal !== null || !is_string($quotecard) || strlen($quotecard) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/quotecard')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $quotecard, 'quotecard');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $quotecard, 'quotecard');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($trustseal !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $alertstrip !== null || $stockmeter !== null || $satisfaction !== null || !is_string($trustseal) || strlen($trustseal) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trustseal')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $trustseal, 'trustseal');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $trustseal, 'trustseal');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($alertstrip !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $infocard !== null || $trustseal !== null || $stockmeter !== null || $satisfaction !== null || !is_string($alertstrip) || strlen($alertstrip) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/alertstrip')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $alertstrip, 'alertstrip');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $alertstrip, 'alertstrip');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($infocard !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $stepbadge !== null || $alertstrip !== null || $trustseal !== null || $stockmeter !== null || $satisfaction !== null || !is_string($infocard) || strlen($infocard) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/infocard')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $infocard, 'infocard');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $infocard, 'infocard');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($stepbadge !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $progressbar !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $stockmeter !== null || $satisfaction !== null || !is_string($stepbadge) || strlen($stepbadge) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stepbadge')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $stepbadge, 'stepbadge');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $stepbadge, 'stepbadge');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($progressbar !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $stockmeter !== null || $satisfaction !== null || !is_string($progressbar) || strlen($progressbar) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progressbar')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $progressbar, 'progressbar');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $progressbar, 'progressbar');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($captiondivider !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $trendmetric !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $stockmeter !== null || $satisfaction !== null || !is_string($captiondivider) || strlen($captiondivider) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/captiondivider')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $captiondivider, 'captiondivider');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $captiondivider, 'captiondivider');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($trendmetric !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $discountmeter !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $stockmeter !== null || $satisfaction !== null || !is_string($trendmetric) || strlen($trendmetric) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trendmetric')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $trendmetric, 'trendmetric');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $trendmetric, 'trendmetric');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($discountmeter !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $goaltracker !== null || $stockmeter !== null || $satisfaction !== null || !is_string($discountmeter) || strlen($discountmeter) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/discountmeter')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $discountmeter, 'discountmeter');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $discountmeter, 'discountmeter');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($goaltracker !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $ringmeter !== null || $stockmeter !== null || $satisfaction !== null || !is_string($goaltracker) || strlen($goaltracker) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/goaltracker')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $goaltracker, 'goaltracker');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $goaltracker, 'goaltracker');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($ringmeter !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $thermogauge !== null || $stockmeter !== null || $satisfaction !== null || !is_string($ringmeter) || strlen($ringmeter) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ringmeter')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $ringmeter, 'ringmeter');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $ringmeter, 'ringmeter');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($thermogauge !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $trafficlight !== null || $stockmeter !== null || $satisfaction !== null || !is_string($thermogauge) || strlen($thermogauge) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/thermogauge')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $thermogauge, 'thermogauge');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $thermogauge, 'thermogauge');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($trafficlight !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $priorityflag !== null || $stockmeter !== null || $satisfaction !== null || !is_string($trafficlight) || strlen($trafficlight) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trafficlight')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $trafficlight, 'trafficlight');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $trafficlight, 'trafficlight');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($priorityflag !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || !is_string($priorityflag) || strlen($priorityflag) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/priorityflag')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $priorityflag, 'priorityflag');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $priorityflag, 'priorityflag');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($deadlinebadge !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $stockmeter !== null || $satisfaction !== null || !is_string($deadlinebadge) || strlen($deadlinebadge) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deadlinebadge')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $deadlinebadge, 'deadlinebadge');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $deadlinebadge, 'deadlinebadge');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($stockmeter !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $satisfaction !== null || !is_string($stockmeter) || strlen($stockmeter) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stockmeter')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $stockmeter, 'stockmeter');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $stockmeter, 'stockmeter');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($satisfaction !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $batterylevel !== null || !is_string($satisfaction) || strlen($satisfaction) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/satisfaction')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $satisfaction, 'satisfaction');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $satisfaction, 'satisfaction');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($batterylevel !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($batterylevel) || strlen($batterylevel) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/batterylevel')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $batterylevel, 'batterylevel');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $batterylevel, 'batterylevel');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($wifisignal !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $heartscore !== null || $qualityscale !== null || !is_string($wifisignal) || strlen($wifisignal) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/wifisignal')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $wifisignal, 'wifisignal');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $wifisignal, 'wifisignal');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($heartscore !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $qualityscale !== null || !is_string($heartscore) || strlen($heartscore) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/heartscore')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $heartscore, 'heartscore');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $heartscore, 'heartscore');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($qualityscale !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $riskscale !== null || $occupancy !== null || $moodscale !== null || $speedometer !== null || $medalrank !== null || $servicestatus !== null || $projectstatus !== null || $deliverystatus !== null || $paymentstatus !== null || $approvalstatus !== null || $verificationstatus !== null || $slastatus !== null || $connectionstatus !== null || $backupstatus !== null || $maintenancestatus !== null || $publicationstatus !== null || $syncstatus !== null || $auditstatus !== null || $deploymentstatus !== null || $homologationstatus !== null || $reviewstatus !== null || $enrollmentstatus !== null || $supportstatus !== null || $npsscore !== null || $safetyindex !== null || $reliability !== null || !is_string($qualityscale) || strlen($qualityscale) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/qualityscale')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $qualityscale, 'qualityscale');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $qualityscale, 'qualityscale');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($riskscale !== null || $occupancy !== null || $moodscale !== null || $speedometer !== null || $medalrank !== null || $servicestatus !== null || $projectstatus !== null || $deliverystatus !== null || $paymentstatus !== null || $approvalstatus !== null || $verificationstatus !== null || $slastatus !== null || $connectionstatus !== null || $backupstatus !== null || $maintenancestatus !== null || $publicationstatus !== null || $syncstatus !== null || $auditstatus !== null || $deploymentstatus !== null || $homologationstatus !== null || $reviewstatus !== null || $enrollmentstatus !== null || $supportstatus !== null || $npsscore !== null || $safetyindex !== null || $reliability !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($riskscale) || strlen($riskscale) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/riskscale')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $riskscale, 'riskscale');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $riskscale, 'riskscale');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($occupancy !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($occupancy) || strlen($occupancy) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/occupancy')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $occupancy, 'occupancy');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $occupancy, 'occupancy');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($moodscale !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($moodscale) || strlen($moodscale) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/moodscale')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $moodscale, 'moodscale');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $moodscale, 'moodscale');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($speedometer !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($speedometer) || strlen($speedometer) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/speedometer')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $speedometer, 'speedometer');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $speedometer, 'speedometer');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($medalrank !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($medalrank) || strlen($medalrank) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/medalrank')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $medalrank, 'medalrank');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $medalrank, 'medalrank');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($servicestatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($servicestatus) || strlen($servicestatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/servicestatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $servicestatus, 'servicestatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $servicestatus, 'servicestatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($projectstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($projectstatus) || strlen($projectstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/projectstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $projectstatus, 'projectstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $projectstatus, 'projectstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($deliverystatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($deliverystatus) || strlen($deliverystatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deliverystatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $deliverystatus, 'deliverystatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $deliverystatus, 'deliverystatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($paymentstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($paymentstatus) || strlen($paymentstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/paymentstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $paymentstatus, 'paymentstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $paymentstatus, 'paymentstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($approvalstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($approvalstatus) || strlen($approvalstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/approvalstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $approvalstatus, 'approvalstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $approvalstatus, 'approvalstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($verificationstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($verificationstatus) || strlen($verificationstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/verificationstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $verificationstatus, 'verificationstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $verificationstatus, 'verificationstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($slastatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($slastatus) || strlen($slastatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/slastatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $slastatus, 'slastatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $slastatus, 'slastatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($connectionstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($connectionstatus) || strlen($connectionstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/connectionstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $connectionstatus, 'connectionstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $connectionstatus, 'connectionstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($backupstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($backupstatus) || strlen($backupstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/backupstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $backupstatus, 'backupstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $backupstatus, 'backupstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($maintenancestatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($maintenancestatus) || strlen($maintenancestatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/maintenancestatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $maintenancestatus, 'maintenancestatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $maintenancestatus, 'maintenancestatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($publicationstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($publicationstatus) || strlen($publicationstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/publicationstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $publicationstatus, 'publicationstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $publicationstatus, 'publicationstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($syncstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($syncstatus) || strlen($syncstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/syncstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $syncstatus, 'syncstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $syncstatus, 'syncstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($auditstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($auditstatus) || strlen($auditstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/auditstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $auditstatus, 'auditstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $auditstatus, 'auditstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($deploymentstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($deploymentstatus) || strlen($deploymentstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deploymentstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $deploymentstatus, 'deploymentstatus');
+            if ($encoded === false) $encoded = Sage_Builder_Structured_Widget_Operations::project_verified_append($existing, $raw, $deploymentstatus, 'deploymentstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $deploymentstatus, 'deploymentstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($homologationstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($homologationstatus) || strlen($homologationstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/homologationstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $homologationstatus, 'homologationstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $homologationstatus, 'homologationstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($reviewstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($reviewstatus) || strlen($reviewstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reviewstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $reviewstatus, 'reviewstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $reviewstatus, 'reviewstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($enrollmentstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($enrollmentstatus) || strlen($enrollmentstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/enrollmentstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $enrollmentstatus, 'enrollmentstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $enrollmentstatus, 'enrollmentstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($supportstatus !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($supportstatus) || strlen($supportstatus) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/supportstatus')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $supportstatus, 'supportstatus');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $supportstatus, 'supportstatus');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($npsscore !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($npsscore) || strlen($npsscore) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/npsscore')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $npsscore, 'npsscore');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $npsscore, 'npsscore');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($safetyindex !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($safetyindex) || strlen($safetyindex) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/safetyindex')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $safetyindex, 'safetyindex');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $safetyindex, 'safetyindex');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($reliability !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null
+                || $quotecard !== null || $captiondivider !== null || $progressbar !== null || $stepbadge !== null || $infocard !== null || $alertstrip !== null || $trustseal !== null || $discountmeter !== null || $goaltracker !== null || $ringmeter !== null || $thermogauge !== null || $trafficlight !== null || $priorityflag !== null || $deadlinebadge !== null || $stockmeter !== null || $satisfaction !== null || $batterylevel !== null || $wifisignal !== null || $heartscore !== null || $qualityscale !== null || !is_string($reliability) || strlen($reliability) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reliability')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $reliability, 'reliability');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $reliability, 'reliability');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($floating !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $copybutton !== null || $featurelist !== null || $profilecard !== null || $statcard !== null || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null
+                || !is_string($floating) || strlen($floating) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/floating')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $floating, 'floating');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $floating, 'floating');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($copybutton !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null
+                || !is_string($copybutton) || strlen($copybutton) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/copybutton')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $copybutton, 'copybutton');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $copybutton, 'copybutton');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($featurelist !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $ticker !== null || $floating !== null || $copybutton !== null
+                || !is_string($featurelist) || strlen($featurelist) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/featurelist')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $featurelist, 'featurelist');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $featurelist, 'featurelist');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($ticker !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null || $gradient !== null || $floating !== null || $copybutton !== null || $featurelist !== null
+                || !is_string($ticker) || strlen($ticker) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ticker')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $ticker, 'ticker');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $ticker, 'ticker');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($gradient !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null || $highlightbox !== null || $quotecard !== null
+                || !is_string($gradient) || strlen($gradient) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gradient')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $gradient, 'gradient');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $gradient, 'gradient');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($highlightbox !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null || $divider !== null
+                || !is_string($highlightbox) || strlen($highlightbox) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/highlightbox')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $highlightbox, 'highlightbox');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $highlightbox, 'highlightbox');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($divider !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null || $badge !== null
+                || !is_string($divider) || strlen($divider) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/divider')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $divider, 'divider');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $divider, 'divider');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($badge !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null || $animated !== null
+                || !is_string($badge) || strlen($badge) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/badge')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $badge, 'badge');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $badge, 'badge');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($animated !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null || $rating !== null
+                || !is_string($animated) || strlen($animated) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/animated')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $animated, 'animated');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $animated, 'animated');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($rating !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null
+                || $signal !== null || $steps !== null
+                || !is_string($rating) || strlen($rating) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/rating')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $rating, 'rating');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $rating, 'rating');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($steps !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $signal !== null
+                || !is_string($steps) || strlen($steps) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/steps')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $steps, 'steps');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $steps, 'steps');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($signal !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $circle !== null || $steps !== null
+                || !is_string($signal) || strlen($signal) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/signal')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $signal, 'signal');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $signal, 'signal');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($circle !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null || $compare !== null || $signal !== null
+                || !is_string($circle) || strlen($circle) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/circle')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $circle, 'circle');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $circle, 'circle');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($compare !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null || $timeline !== null
+                || !is_string($compare) || strlen($compare) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/compare')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $compare, 'compare');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $compare, 'compare');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($timeline !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null || $modal !== null
+                || !is_string($timeline) || strlen($timeline) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/timeline')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $timeline, 'timeline');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $timeline, 'timeline');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($modal !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null || $tooltip !== null
+                || !is_string($modal) || strlen($modal) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/modal')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $modal, 'modal');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $modal, 'modal');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($tooltip !== null && ($operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null)) return false;
+        // Isolated local-test extension bridge. Every operation is separately
+        // authorized against the sealed Pro registry and the original revision.
+        // No changes are permitted to any unrelated Free or Pro blocks.
+        if ($gallery !== null || $menu !== null) {
+            $one_gallery = $gallery !== null;
+            $wire = $one_gallery ? $gallery : $menu;
+            $kind = $one_gallery ? 'pro-gallery' : 'navmenu';
+            $extension_id = $one_gallery ? 'sage-pro/gallery' : 'sage-pro/menu';
+            if (!$allow_pricing || ($gallery !== null && $menu !== null)
+                || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null
+                || $progress !== null || $counter !== null || $countdown !== null || $carousel !== null || $hotspot !== null || $contact !== null || $flipbox !== null
+                || !Sage_Builder_Extension_Registry::instance()->has_saver($extension_id)) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $wire, $kind);
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($tooltip !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || !is_string($tooltip) || strlen($tooltip) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tooltip')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $tooltip, 'tooltip');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $tooltip, 'tooltip');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($contact !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || $hotspot !== null
+                || !is_string($contact) || strlen($contact) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/contact')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $contact, 'contact');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $contact, 'contact');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($hotspot !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null
+                || $flipbox !== null || $carousel !== null || !is_string($hotspot) || strlen($hotspot) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/hotspot')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $hotspot, 'hotspot');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $hotspot, 'hotspot');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($carousel !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $flipbox !== null || $hotspot !== null || $contact !== null
+                || !is_string($carousel) || strlen($carousel) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/carousel')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $carousel, 'carousel');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $carousel, 'carousel');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($flipbox !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $countdown !== null || $carousel !== null || $hotspot !== null || $contact !== null
+                || !is_string($flipbox) || strlen($flipbox) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/flipbox')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $flipbox, 'flipbox');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $flipbox, 'flipbox');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
+        }
+        if ($countdown !== null) {
+            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $counter !== null || $menu !== null || $gallery !== null || $carousel !== null || $flipbox !== null || $hotspot !== null || $contact !== null
+                || !is_string($countdown) || strlen($countdown) > 1048576
+                || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/countdown')) return false;
+            $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $countdown, 'countdown');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $countdown, 'countdown');
+            return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($counter !== null) {
             if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
-                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null
+                || $cta !== null || $testimonial !== null || $notice !== null || $progress !== null || $countdown !== null
                 || !is_string($counter) || strlen($counter) > 1048576) return false;
             $registry = Sage_Builder_Extension_Registry::instance();
             if (!$registry->validate_wire('sage-pro/counter', $existing, $raw, $counter)) return false;
             $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $counter, 'counter');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $counter, 'counter');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($progress !== null) {
-            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
+            if ($countdown !== null || !$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null
                 || $cta !== null || $testimonial !== null || $notice !== null) return false;
             $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $progress, 'progress');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $progress, 'progress');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($notice !== null) {
-            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null) return false;
+            if ($countdown !== null || !$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null || $testimonial !== null) return false;
             $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $notice, 'notice');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $notice, 'notice');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($testimonial !== null) {
-            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null) return false;
+            if ($countdown !== null || !$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null || $cta !== null) return false;
             $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $testimonial, 'testimonial');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $testimonial, 'testimonial');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($cta !== null) {
-            if (!$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null) return false;
+            if ($countdown !== null || !$allow_pricing || $operations !== null || $accordion !== null || $tabs !== null) return false;
             $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $cta, 'cta');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $cta, 'cta');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($tabs !== null) {
-            if (!$allow_pricing || $operations !== null || $accordion !== null) return false;
+            if ($countdown !== null || !$allow_pricing || $operations !== null || $accordion !== null) return false;
             $encoded = Sage_Builder_Structured_Widget_Operations::project($existing, $raw, $tabs, 'tabs');
+            if ($encoded === false) $encoded = $this->project_mixed_initial_layout($existing, $raw, $tabs, 'tabs');
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
         if ($accordion !== null) {
-            if (!$allow_pricing || $operations !== null) return false;
+            if ($countdown !== null || !$allow_pricing || $operations !== null) return false;
             $encoded = Sage_Builder_Accordion_Operations::project($existing, $raw, $accordion);
             return $encoded !== false && $this->commit_editor_layout($storage, $post_id, $row, $encoded);
         }
+        if ($countdown !== null) return false;
         $nested_operations = false;
         if ($operations !== null) {
             if (!$allow_pricing || !Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing')
@@ -1317,6 +2784,48 @@ class Sage_Page_Builder_Free_Alpha {
         return $this->commit_editor_layout($storage, $post_id, $row, $encoded);
     }
 
+    /**
+     * Safe, narrowly scoped mixed initial save: an EMPTY Sage layout may receive
+     * new Free blocks and one kind of validated Pro block in a single commit.
+     * This never updates an existing layout and never accepts opaque Pro content
+     * without the signed operation and the provider's server-side validator.
+     */
+    private function project_mixed_initial_layout($existing, $raw, $wire, $type) {
+        if (json_decode($existing, true) !== []) return false;
+        if (!is_string($wire) || strlen($wire) > 1048576) return false;
+        $commands = json_decode($wire, true);
+        $incoming = json_decode($raw, true);
+        if (!is_array($commands) || !$commands || count($commands) > 150 || !is_array($incoming)
+            || !$incoming || count($incoming) > 150) return false;
+        $registry = Sage_Builder_Extension_Registry::instance();
+        $extension = $type === 'navmenu' ? 'sage-pro/menu' : ($type === 'pro-gallery' ? 'sage-pro/gallery' : 'sage-pro/'.$type);
+        if (!$registry->has_saver($extension)) return false;
+        $pro = [];
+        foreach ($commands as $cmd) {
+            if (!is_array($cmd) || array_keys($cmd) !== ['action', 'path', 'item']
+                || $cmd['action'] !== 'insert' || $cmd['path'] !== []
+                || !is_array($cmd['item']) || ($cmd['item']['type'] ?? null) !== $type
+                || $registry->validate_edit($extension, (object)$cmd['item'], null) !== true) return false;
+            $pro[] = $cmd['item'];
+        }
+        $result = []; $seen = 0; $seen_free = 0;
+        foreach ($incoming as $item) {
+            if (!is_array($item) || !is_string($item['type'] ?? null)) return false;
+            if ($item['type'] === $type) {
+                if (!isset($pro[$seen]) || $item !== $pro[$seen]) return false;
+                $result[] = $item; $seen++;
+            } elseif (in_array($item['type'], self::FREE_WIDGETS, true)) {
+                if (!$this->valid_layout_item($item, false, false)) return false;
+                $clean = $this->clean_item($item);
+                if (!is_array($clean)) return false;
+                $result[] = $clean; $seen_free++;
+            } else return false;
+        }
+        if ($seen !== count($pro) || !$seen_free) return false;
+        $encoded = wp_json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return is_string($encoded) && strlen($encoded) <= 1048576 ? $encoded : false;
+    }
+
     private function commit_editor_layout($storage, $post_id, $row, $encoded) {
         $result=$storage->commit($post_id,$row,$encoded);
         if (is_wp_error($result)) { $this->last_save_error=$result; return false; }
@@ -1331,7 +2840,7 @@ class Sage_Page_Builder_Free_Alpha {
         return (bool)add_post_meta($post_id,self::BACKUP_META,wp_slash($row));
     }
     private function allowed_page($id) {
-        if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id) || !metadata_exists('post',$id,self::META)) wp_die('Página não autorizada.');
+        if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id) || !metadata_exists('post',$id,self::META)) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Página não autorizada.', 'runtime-extra:Página não autorizada.')));
     }
     // 1.7.366: refuse malformed nested blocks before any write; never silently drop a column child.
     private function valid_layout_item($item, $nested = false, $allow_legacy = false) {
@@ -1398,33 +2907,7 @@ class Sage_Page_Builder_Free_Alpha {
         $row=['created'=>current_time('mysql'),'hash'=>hash('sha256',$raw),'data'=>$raw];
         $ok=add_post_meta($id,self::BACKUP_META,wp_slash($row));
         if (!$ok) return false;
-        $rows=get_post_meta($id,self::BACKUP_META,false);
-        if (count($rows)>20) {
-            // Use the WordPress metadata API instead of direct SQL.
-            // Its value-based deletion could remove *all* identical rows. When
-            // an oldest snapshot has duplicates, keep the history untouched
-            // rather than accidentally deleting additional backups.
-            $excess = count($rows) - 20;
-            for ($i = 0; $i < $excess; $i++) {
-                $oldest = $rows[$i];
-                if (!is_array($oldest)) {
-                    break; // Fail safe: do not prune malformed legacy history.
-                }
-                $matches = 0;
-                foreach ($rows as $candidate) {
-                    if ($candidate === $oldest) {
-                        $matches++;
-                    }
-                }
-                if ($matches !== 1) {
-                    break; // Never delete multiple snapshots with one operation.
-                }
-                // WordPress unslashes metadata values before SQL comparisons.
-                if (!delete_post_meta($id, self::BACKUP_META, wp_slash($oldest))) {
-                    break; // Do not delete further snapshots after a failure.
-                }
-            }
-        }
+        // Retention is non-destructive in this release: never prune legacy backups.
         return true;
     }
     private function write_checked($id,$raw,$expected_hash,$revision) {
@@ -1438,7 +2921,7 @@ class Sage_Page_Builder_Free_Alpha {
         if (is_wp_error($row)) return $row->get_error_message();
         $existing = $row['meta_value'];
         if (!Sage_Builder_Layout_Storage::valid_revision($revision) || $row['revision'] !== $revision
-            || !hash_equals($expected_hash,hash('sha256',$existing))) return 'O layout mudou desde a verificação. Nenhuma alteração realizada.';
+            || !hash_equals($expected_hash,hash('sha256',$existing))) return \Sage\Free\I18n\Catalog::text('O layout mudou desde a verificação. Nenhuma alteração realizada.', 'runtime-message:O layout mudou desde a verificação. Nenhuma alteração realizada.');
         if (!$this->valid_layout($existing) || !$this->valid_layout($raw)) return 'JSON inválido. Nenhuma alteração realizada.';
         if ($existing===$raw) return 'O layout já é idêntico. Nada foi alterado.';
         // Backup and final byte-wise comparison are performed by the shared writer below.
@@ -1463,7 +2946,7 @@ class Sage_Page_Builder_Free_Alpha {
         $this->allowed_page($id);
         check_admin_referer('sage_builder_export_'.$id);
         $raw=$this->current_raw($id);
-        if (!$this->valid_layout($raw, true)) wp_die('Layout inválido; exportação cancelada.');
+        if (!$this->valid_layout($raw, true)) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Layout inválido; exportação cancelada.', 'runtime-extra:Layout inválido; exportação cancelada.')));
         nocache_headers();
         header('Content-Type: application/json; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
@@ -1611,7 +3094,7 @@ class Sage_Page_Builder_Free_Alpha {
                     .'Estrutura dos blocos Free principais: '.$inspection['free_shape_ok'].' compatível(is), '.$inspection['free_shape_bad'].' incompatível(is) com a checagem de formato. '
                     .'Blocos aninhados: '.$inspection['nested_free'].' Free, '.$inspection['nested_external'].' externos, '.$inspection['nested_malformed'].' malformado(s) identificados. '
                     .'Esta é uma checagem de estrutura, NÃO uma validação integral dos widgets, anexos, conteúdo ou segurança de restauração. '
-                    .'Importação e restauração de layouts mistos continuam BLOQUEADAS. Nenhuma alteração realizada. '
+                    .'Importação de layouts mistos continua BLOQUEADA. A restauração usa versões verificadas do histórico desta página. Nenhuma alteração realizada. '
                     .'Guarde o JSON e o backup completo do site.');
             }
             $this->import_notice($id,'JSON inválido ou estrutura incompatível. Nada foi modificado.');
@@ -1643,38 +3126,166 @@ class Sage_Page_Builder_Free_Alpha {
             || !is_string($task['token']) || !is_string($task['raw']) || !is_string($task['current_hash'])
             || !is_string($token) || $token === '' || !hash_equals($task['token'], $token)
             || !preg_match('/^[a-f0-9]{64}$/', $task['current_hash'])) {
-            $this->redirect_notice($id,'Confirmação expirada ou inválida. Envie o arquivo novamente.');
+            $this->redirect_notice($id,\Sage\Free\I18n\Catalog::text('Confirmação expirada ou inválida. Envie o arquivo novamente.', 'runtime-extra:Confirmação expirada ou inválida. Envie o arquivo novamente.'));
         }
         // Defense in depth: never authorize a mixed Pro layout through the
         // Free import-confirm path, including stale or forged transients.
         if (!$this->valid_layout($task['raw'])) {
-            $this->redirect_notice($id,'Importação de layouts mistos Free + Pro indisponível. Nada foi modificado.');
+            $this->redirect_notice($id,\Sage\Free\I18n\Catalog::text('Importação de layouts mistos Free + Pro indisponível. Nada foi modificado.', 'runtime-extra:Importação de layouts mistos Free + Pro indisponível. Nada foi modificado.'));
         }
         $result=$this->write_checked($id,$task['raw'],$task['current_hash'],$task['revision'] ?? null);
-        $this->redirect_notice($id,$result==='OK'?'Importação concluída. Backup anterior preservado.':$result);
+        $this->redirect_notice($id,$result==='OK'?\Sage\Free\I18n\Catalog::text('Importação concluída. Backup anterior preservado.', 'runtime-extra:Importação concluída. Backup anterior preservado.'):$result);
+    }
+    private function restore_page($action) {
+        $id = $this->posted_page_id();
+        if (!$id || get_post_type($id) !== 'page' || !current_user_can('edit_post', $id) || !metadata_exists('post', $id, self::META))
+            wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Página inválida ou sem permissão.', 'runtime-message:Página inválida ou sem permissão.')), 'Sage Builder', ['response'=>403]);
+        check_admin_referer($action.'_'.$id);
+        return $id;
+    }
+    private function restore_key($id) { return 'sage_builder_restore_preview_'.get_current_user_id().'_'.$id; }
+    private function restore_task($id) {
+        $task = get_transient($this->restore_key($id));
+        if (!is_array($task) || ($task['version'] ?? null) !== 1 || !is_int($task['backup_id'] ?? null) || $task['backup_id'] < 1
+            || !is_string($task['token'] ?? null) || !preg_match('/^[a-zA-Z0-9]{32}$/D', $task['token'])
+            || !Sage_Builder_Layout_Storage::valid_revision($task['revision'] ?? null)) return false;
+        foreach (['current_hash','snapshot_hash','serialized_hash'] as $key)
+            if (!is_string($task[$key] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $task[$key])) return false;
+        return $task;
+    }
+    private function validate_history_free($item, $nested) {
+        $shell = clone $item;
+        if (in_array($item->type, ['columns','grid'], true)) $shell->columns = array_fill(0, count($item->columns), []);
+        $array = json_decode(wp_json_encode($shell), true);
+        if (!$this->valid_layout_item($array, $nested, false)) return false;
+        $clean = $this->clean_item($array, $nested ? 1 : 0);
+        if (!is_array($clean)) return false;
+        $model = json_decode(wp_json_encode($clean));
+        foreach (get_object_vars($shell) as $key => $value) {
+            if (property_exists($model, $key)) {
+                if (!Sage_Builder_History_Layout_Validator::same($value, $model->$key)) return false;
+            } else {
+                // Stable editor IDs are inert metadata, not fields to strip or regenerate.
+                if (!in_array($key, ['id','widgetId','widget_id','blockId','clientId','uuid'], true)) return false;
+                if (!(is_int($value) && $value > 0 && $value <= 9007199254740991)
+                    && !(is_string($value) && preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/D', $value))) return false;
+            }
+        }
+        return true;
+    }
+    private function history_candidate($id, $backup_id) {
+        $source = (new Sage_Builder_Layout_Storage())->read_history($id, $backup_id);
+        if (is_wp_error($source)) return $source;
+        $snapshot = Sage_Builder_History_Layout_Validator::snapshot($source['serialized']);
+        if (is_wp_error($snapshot)) return $snapshot;
+        $summary = Sage_Builder_History_Layout_Validator::validate($snapshot['data'], self::FREE_WIDGETS,
+            function ($item, $nested) { return $this->validate_history_free($item, $nested); });
+        if (is_wp_error($summary)) return $summary;
+        return ['source'=>$source, 'snapshot'=>$snapshot, 'summary'=>$summary];
+    }
+    public function restore_preview() {
+        $id = $this->restore_page('sage_builder_restore_preview');
+        // An invalid new selection must never leave an older confirmation active.
+        delete_transient($this->restore_key($id));
+        $backup_id = filter_input(INPUT_POST, 'backup_id', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $hash = filter_input(INPUT_POST, 'current_hash', FILTER_UNSAFE_RAW);
+        $revision = filter_input(INPUT_POST, 'current_revision', FILTER_UNSAFE_RAW);
+        $baseline = (new Sage_Builder_Layout_Storage())->read($id);
+        if (is_wp_error($baseline)) $this->redirect_notice($id, $baseline->get_error_message());
+        if (!is_int($backup_id) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)
+            || !Sage_Builder_Layout_Storage::valid_revision($revision) || $revision !== $baseline['revision']
+            || !hash_equals(hash('sha256', $baseline['meta_value']), $hash))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('O layout ou a identificação da versão mudou. Verifique o histórico novamente. Nenhuma restauração realizada.', 'runtime-extra:O layout ou a identificação da versão mudou. Verifique o histórico novamente. Nenhuma restauração realizada.'));
+        $candidate = $this->history_candidate($id, $backup_id);
+        if (is_wp_error($candidate)) $this->redirect_notice($id, $candidate->get_error_message().' Nenhuma restauração realizada.');
+        $task = ['version'=>1, 'backup_id'=>$backup_id, 'token'=>wp_generate_password(32, false, false),
+            'current_hash'=>$hash, 'revision'=>$revision, 'snapshot_hash'=>$candidate['snapshot']['hash'],
+            'serialized_hash'=>hash('sha256', $candidate['source']['serialized'])];
+        if (!set_transient($this->restore_key($id), $task, 10 * MINUTE_IN_SECONDS))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Não foi possível preparar a conferência. Nenhuma restauração realizada.', 'runtime-extra:Não foi possível preparar a conferência. Nenhuma restauração realizada.'));
+        $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Versão verificada. Confira os dados selecionados antes de confirmar a restauração.', 'runtime-extra:Versão verificada. Confira os dados selecionados antes de confirmar a restauração.'));
+    }
+    public function restore_cancel() {
+        $id = $this->restore_page('sage_builder_restore_cancel');
+        $task = $this->restore_task($id);
+        $token = filter_input(INPUT_POST, 'restore_token', FILTER_UNSAFE_RAW);
+        if (!$task || !is_string($token) || !hash_equals($task['token'], $token))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Conferência expirada ou substituída. Nenhuma alteração no layout.', 'runtime-extra:Conferência expirada ou substituída. Nenhuma alteração no layout.'));
+        delete_transient($this->restore_key($id));
+        $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Restauração cancelada. Nenhuma alteração no layout ou no histórico.', 'runtime-extra:Restauração cancelada. Nenhuma alteração no layout ou no histórico.'));
     }
     public function restore_backup() {
-        $id=$this->posted_page_id();
-        $this->allowed_page($id);
-        check_admin_referer('sage_builder_restore_'.$id);
-        // Alpha 0.1.15: reject array/object parameters before string sanitization.
-        $selected_input = isset($_POST['backup_hash']) && is_string($_POST['backup_hash']) ? sanitize_text_field(wp_unslash($_POST['backup_hash'])) : null;
-        $expected_input = isset($_POST['current_hash']) && is_string($_POST['current_hash']) ? sanitize_text_field(wp_unslash($_POST['current_hash'])) : null;
-        if (!is_string($selected_input) || !is_string($expected_input)) {
-            $this->redirect_notice($id,'Identificadores do backup inválidos. Nada foi alterado.');
+        $id = $this->restore_page('sage_builder_restore');
+        $task = $this->restore_task($id);
+        $token = filter_input(INPUT_POST, 'restore_token', FILTER_UNSAFE_RAW);
+        if (!$task || !is_string($token) || !hash_equals($task['token'], $token))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Conferência expirada ou inválida. Selecione e confira a versão novamente.', 'runtime-extra:Conferência expirada ou inválida. Selecione e confira a versão novamente.'));
+        // Every attempt requires its own preview; retries cannot replay a stale confirmation.
+        delete_transient($this->restore_key($id));
+        $candidate = $this->history_candidate($id, $task['backup_id']);
+        if (is_wp_error($candidate)) $this->redirect_notice($id, $candidate->get_error_message().' Nenhuma restauração realizada.');
+        if (!hash_equals($task['snapshot_hash'], $candidate['snapshot']['hash'])
+            || !hash_equals($task['serialized_hash'], hash('sha256', $candidate['source']['serialized'])))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('A versão do histórico mudou após a conferência. Nenhuma restauração realizada.', 'runtime-extra:A versão do histórico mudou após a conferência. Nenhuma restauração realizada.'));
+        $storage = new Sage_Builder_Layout_Storage();
+        $baseline = $storage->read($id);
+        if (is_wp_error($baseline)) $this->redirect_notice($id, $baseline->get_error_message());
+        if ($baseline['revision'] !== $task['revision'] || !hash_equals($task['current_hash'], hash('sha256', $baseline['meta_value'])))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('O layout mudou após a conferência. Nenhuma restauração realizada.', 'runtime-extra:O layout mudou após a conferência. Nenhuma restauração realizada.'));
+        if ($baseline['meta_value'] === $candidate['snapshot']['data'])
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('O layout já é idêntico à versão selecionada. Nenhuma gravação realizada.', 'runtime-extra:O layout já é idêntico à versão selecionada. Nenhuma gravação realizada.'));
+        // The selected history row is rechecked under the same transaction lock.
+        // The exact historical JSON is written, never a Free-only reconstruction.
+        $result = $storage->commit($id, $baseline, $candidate['snapshot']['data'], $candidate['source']);
+        if (is_wp_error($result)) $this->redirect_notice($id, $result->get_error_message().' Confira o histórico novamente antes de tentar outra restauração.');
+        update_user_meta(get_current_user_id(), '_sage_builder_last_verified_save_'.$id,
+            ['hash'=>$candidate['snapshot']['hash'], 'time'=>time()]);
+        $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Backup restaurado e conferido. A versão anterior também foi preservada em um novo backup.', 'runtime-extra:Backup restaurado e conferido. A versão anterior também foi preservada em um novo backup.'));
+    }
+    private function restore_preview_panel($id, $hash, $revision, $action) {
+        $task = $this->restore_task($id);
+        if (!$task) return;
+        $candidate = $this->history_candidate($id, $task['backup_id']);
+        if (is_wp_error($candidate)) { echo '<p role="status">'.esc_html($candidate->get_error_message()).'</p>'; return; }
+        if (!hash_equals($task['serialized_hash'], hash('sha256', $candidate['source']['serialized']))
+            || !hash_equals($task['snapshot_hash'], $candidate['snapshot']['hash']) || $revision !== $task['revision']
+            || !hash_equals($task['current_hash'], $hash)) {
+            echo '<p role="status">'.esc_html(\Sage\Free\I18n\Catalog::text('A versão salva ou o histórico mudou. Selecione a versão novamente; esta confirmação foi bloqueada.', 'mission101:A versão salva ou o histórico mudou. Selecione a versão novamente; esta confirmação foi bloqueada.')).'</p>'; return;
         }
-        $selected=$selected_input;
-        $expected=$expected_input;
-        if (!preg_match('/^[a-f0-9]{64}$/', $selected) || !preg_match('/^[a-f0-9]{64}$/', $expected)) {
-            $this->redirect_notice($id,'Identificadores do backup inválidos. Nada foi alterado.');
+        $row = $candidate['snapshot']; $summary = $candidate['summary'];
+        echo ('<section class="sage-restore-preview" aria-label="' . esc_html(\Sage\Free\I18n\Catalog::text('Conferir versão do histórico', 'runtime-extra:Conferir versão do histórico')) . '"><h3>' . esc_html(\Sage\Free\I18n\Catalog::text('Conferir versão antes de restaurar', 'runtime-extra:Conferir versão antes de restaurar')) . '</h3>');
+        echo '<p>'.esc_html(\Sage\Free\I18n\Catalog::text('Registro #', 'mission101:Registro #')).''.(int)$task['backup_id'].' — '.esc_html(is_scalar($row['created'] ?? null) ? (string)$row['created'] : \Sage\Free\I18n\Catalog::text('Data indisponível', 'mission101:Data indisponível')).'</p>';
+        echo '<p>'.(int)$summary['root'].''.esc_html(\Sage\Free\I18n\Catalog::text(' blocos principais; ', 'mission101: blocos principais; ')).''.(int)$summary['total'].''.esc_html(\Sage\Free\I18n\Catalog::text(' incluindo os aninhados. Free: ', 'mission101: incluindo os aninhados. Free: ')).''.(int)$summary['free'].'; Pro: '.(int)$summary['pro'].'.</p>';
+        echo '<p>'.esc_html(\Sage\Free\I18n\Catalog::text('SHA-256 da versão: ', 'mission101:SHA-256 da versão: ')).'<code>'.esc_html($row['hash']).'</code></p>';
+        echo '<p>'.esc_html(\Sage\Free\I18n\Catalog::text('A confirmação vale por até 10 minutos e será recusada se a página ou esta versão do histórico mudar.', 'mission101:A confirmação vale por até 10 minutos e será recusada se a página ou esta versão do histórico mudar.')).'</p>';
+        echo '<p>'.esc_html(\Sage\Free\I18n\Catalog::text('O backup preserva a versão atualmente salva. Alterações ainda não salvas no editor não fazem parte desse backup.', 'mission101:O backup preserva a versão atualmente salva. Alterações ainda não salvas no editor não fazem parte desse backup.')).'</p>';
+        echo '<details><summary>'.esc_html(\Sage\Free\I18n\Catalog::text('Conferir ordem dos widgets', 'mission101:Conferir ordem dos widgets')).'</summary><ol>';
+        foreach (json_decode($row['data']) as $item) {
+            $label = $item->heading ?? $item->title ?? $item->label ?? $item->name ?? $item->value ?? '';
+            echo '<li>'.esc_html($item->type).(is_scalar($label) ? ' — '.esc_html(mb_substr((string)$label, 0, 120)) : '').'</li>';
         }
-        $rows=get_post_meta($id,self::BACKUP_META,false);
-        $match=null;
-        foreach (array_reverse($rows) as $row) if (is_array($row) && isset($row['hash'],$row['data']) && is_string($row['hash']) && is_string($row['data']) && hash_equals($row['hash'],$selected) && hash_equals(hash('sha256',$row['data']),$selected)) {$match=$row; break;}
-        if (!$match) $this->redirect_notice($id,'Backup não encontrado ou inválido.');
-        $revision = filter_input(INPUT_POST, 'current_revision', FILTER_UNSAFE_RAW);
-        $result=$this->write_checked($id,$match['data'],$expected,$revision);
-        $this->redirect_notice($id,$result==='OK'?'Backup restaurado. A versão anterior também foi preservada.':$result);
+        echo '</ol></details><details><summary>'.esc_html(\Sage\Free\I18n\Catalog::text('Conferir JSON completo: identificadores e configurações', 'mission101:Conferir JSON completo: identificadores e configurações')).'</summary><textarea class="large-text code sage-restore-json" readonly rows="12" aria-label="'.esc_html(\Sage\Free\I18n\Catalog::text('JSON da versão selecionada', 'mission101:JSON da versão selecionada')).'">'.esc_textarea($row['data']).'</textarea></details>';
+        foreach (['sage_builder_restore'=>\Sage\Free\I18n\Catalog::text('Confirmar restauração com backup', 'runtime-extra:Confirmar restauração com backup'),'sage_builder_restore_cancel'=>\Sage\Free\I18n\Catalog::text('Cancelar restauração', 'runtime-extra:Cancelar restauração')] as $operation => $label) {
+            echo '<form method="post" action="'.esc_url($action).'" class="sage-restore-confirm-form"><input type="hidden" name="action" value="'.esc_attr($operation).'"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="restore_token" value="'.esc_attr($task['token']).'">';
+            wp_nonce_field($operation.'_'.$id);
+            submit_button($label, $operation === 'sage_builder_restore' ? 'primary' : 'secondary', 'submit', false,
+                $operation === 'sage_builder_restore' ? ['data-sage-confirm-restore'=>'1'] : []);
+            echo '</form>';
+        }
+        echo '</section>';
+    }
+    public function history_policy_save() {
+        $id = $this->restore_page('sage_builder_history_policy');
+        if (!current_user_can('manage_options')) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Sem permissão para configurar a política de histórico.', 'editor-ui:Sem permissão para configurar a política de histórico.')), 'Sage Builder', ['response'=>403]);
+        $size = filter_input(INPUT_POST, 'history_page_size', FILTER_VALIDATE_INT);
+        $retain = filter_input(INPUT_POST, 'history_retain_recent', FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>10000]]);
+        if (!in_array($size, [10,20,50], true) || !is_int($retain))
+            $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Política inválida. Nenhuma versão foi removida.', 'editor-ui:Política inválida. Nenhuma versão foi removida.'));
+        $policy = ['page_size'=>$size, 'retain_recent'=>$retain, 'cleanup'=>'disabled'];
+        update_option('_sage_builder_history_policy_v1', $policy, false);
+        if (get_option('_sage_builder_history_policy_v1') !== $policy)
+            $this->redirect_notice($id, 'Não foi possível confirmar a política. Nenhuma versão foi removida.');
+        $this->redirect_notice($id, \Sage\Free\I18n\Catalog::text('Política de histórico atualizada. Expurgo automático desativado; todos os snapshots foram preservados.', 'editor-ui:Política de histórico atualizada. Expurgo automático desativado; todos os snapshots foram preservados.'));
     }
     private function backup_panel($id) {
         $action=esc_url(admin_url('admin-post.php'));
@@ -1720,33 +3331,42 @@ class Sage_Page_Builder_Free_Alpha {
             submit_button('Confirmar importação com backup','primary','submit',false);
             echo '</form>';
         }
-        $rows=array_reverse(get_post_meta($id,self::BACKUP_META,false));
-        echo '<h3>Histórico automático (até 20 versões)</h3>';
-        if (!$rows) echo '<p>Nenhum backup automático ainda. Um backup é criado antes de cada alteração do layout.</p>';
-        foreach ($rows as $row) {
-            if (!is_array($row) || !isset($row['data'], $row['hash'])
-                || !is_string($row['data']) || !is_string($row['hash'])
-                || !preg_match('/^[a-f0-9]{64}$/', $row['hash'])
-                || !hash_equals(hash('sha256', $row['data']), $row['hash'])
-                || !$this->valid_layout($row['data'], true)) continue;
-            // Display mixed Free + Pro snapshots without exposing a restore action
-            // that currently only accepts strictly Free layouts. Content remains
-            // escaped and is never injected into the editor from this listing.
-            $free_only = $this->valid_layout($row['data']);
-            $decoded = json_decode($row['data'], true);
-            $created = isset($row['created']) && is_scalar($row['created'])
-                ? (string)$row['created'] : 'Data indisponível';
-            $summary = $created.' — '.count($decoded).' blocos';
-            if (!$free_only) {
-                echo '<p class="sage-history-readonly">'.esc_html($summary).' — <strong>Layout misto Free + Pro: somente consulta; restauração indisponível nesta versão.</strong></p>';
-                continue;
-            }
-            // Only the strictly validated Free format gets a restore form.
-            echo '<form method="post" action="'.esc_url($action).'" style="margin:8px 0"><input type="hidden" name="action" value="sage_builder_restore"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="backup_hash" value="'.esc_attr($row['hash']).'"><input type="hidden" name="current_hash" value="'.esc_attr($hash).'"><input type="hidden" name="current_revision" value="'.esc_attr($revision).'">';
-            wp_nonce_field('sage_builder_restore_'.$id);
+        $this->restore_preview_panel($id, $hash, $revision, $action);
+        $policy = Sage_Builder_Layout_Storage::history_policy();
+        $requested = filter_input(INPUT_GET, 'sage_history_page', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 1;
+        $history = (new Sage_Builder_Layout_Storage())->history_page($id, $requested, $policy['page_size']);
+        echo '<h3 id="sage-history-list">Histórico automático</h3><p>'.(int)$history['total'].' versões preservadas. Página '.(int)$history['page'].' de '.(int)$history['pages'].'.</p>';
+        echo '<p>'.esc_html(\Sage\Free\I18n\Catalog::text('A lista carrega somente identificadores, datas e tamanhos. A integridade e o JSON completo são conferidos ao selecionar uma versão.', 'editor-ui:A lista carrega somente identificadores, datas e tamanhos. A integridade e o JSON completo são conferidos ao selecionar uma versão.')).'</p>';
+        $recent = $policy['retain_recent'];
+        echo '<p>'.esc_html($recent ? sprintf(\Sage\Free\I18n\Catalog::text('Faixa de retenção configurada: %d versões recentes. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico.', 'editor-ui:Faixa de retenção configurada: %d versões recentes. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico.'), (int)$recent) : \Sage\Free\I18n\Catalog::text('Faixa de retenção configurada: ilimitada. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico.', 'editor-ui:Faixa de retenção configurada: ilimitada. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico.')).'</p>';
+        if (current_user_can('manage_options')) {
+            echo '<details class="sage-history-policy"><summary>Configurar política de histórico deste site</summary><form method="post" action="'.esc_url($action).'"><input type="hidden" name="action" value="sage_builder_history_policy"><input type="hidden" name="sage_page_id" value="'.(int)$id.'">';
+            wp_nonce_field('sage_builder_history_policy_'.$id);
+            echo '<p><label>Versões por página <select name="history_page_size">';
+            foreach ([10,20,50] as $size) echo '<option value="'.(int)$size.'"'.selected($policy['page_size'], $size, false).'>'.(int)$size.'</option>';
+            echo '</select></label></p><p><label>Versões recentes na faixa de retenção (0 = ilimitada) <input type="number" name="history_retain_recent" min="0" max="10000" value="'.(int)$recent.'" required></label></p><p>Esta configuração não apaga nem agenda a exclusão de snapshots. O espaço em disco continuará crescendo enquanto todas as versões forem preservadas.</p>';
+            submit_button('Salvar política sem excluir versões', 'secondary', 'submit', false);
+            echo '</form></details>';
+        }
+        if (!$history['rows']) echo '<p>Nenhum backup automático ainda. Um backup é criado antes de cada alteração do layout.</p>';
+        foreach ($history['rows'] as $index => $source) {
+            $rank = ($history['page'] - 1) * $history['page_size'] + $index + 1;
+            $summary = 'Versão #'.(int)$source['meta_id'].' — '.($source['created'] ?: \Sage\Free\I18n\Catalog::text('Data indisponível', 'mission101:Data indisponível')).' — '.(int)$source['stored_bytes'].' bytes';
+            if ($recent && $rank > $recent) $summary .= ' — preservada fora da faixa recente';
+            echo '<form method="post" action="'.esc_url($action).'" class="sage-history-preview-form" style="margin:8px 0"><input type="hidden" name="action" value="sage_builder_restore_preview"><input type="hidden" name="sage_page_id" value="'.(int)$id.'"><input type="hidden" name="backup_id" value="'.(int)$source['meta_id'].'"><input type="hidden" name="current_hash" value="'.esc_attr($hash).'"><input type="hidden" name="current_revision" value="'.esc_attr($revision).'">';
+            wp_nonce_field('sage_builder_restore_preview_'.$id);
             echo '<span>'.esc_html($summary).' </span> ';
-            submit_button('Restaurar esta versão','secondary','submit',false,['data-sage-confirm-restore'=>'1']);
+            submit_button('Conferir esta versão', 'secondary', 'submit', false);
             echo '</form>';
+        }
+        if ($history['pages'] > 1) {
+            echo '<nav class="sage-history-pagination" aria-label="Páginas do histórico">';
+            foreach (['Anterior'=>$history['page'] - 1, \Sage\Free\I18n\Catalog::text('Próxima', 'editor-ui:Próxima')=>$history['page'] + 1] as $label => $number) {
+                if ($number < 1 || $number > $history['pages']) continue;
+                $url = add_query_arg(['page'=>'sage-page-builder','edit'=>$id,'sage_history_page'=>$number], admin_url('admin.php'));
+                echo '<a class="button" href="'.esc_url($url).'#sage-history-list">'.esc_html($label).'</a> ';
+            }
+            echo '</nav>';
         }
         echo '</div>';
     }
@@ -1759,7 +3379,7 @@ class Sage_Page_Builder_Free_Alpha {
         if (!in_array($type, self::FREE_WIDGETS, true)) {
             // Only the separately installed Pro edition should supply HTML.
             // Do not cast unexpected hook return values (arrays / WP_Error).
-            $pro_output = apply_filters('sage_page_builder_pro_widget_output', '', $item);
+            $pro_output = apply_filters('sage_page_builder_pro_widget_output', '', $item, $this->active_render_post_id);
             return is_string($pro_output) ? $pro_output : '';
         }
 
@@ -1855,6 +3475,186 @@ class Sage_Page_Builder_Free_Alpha {
                 }
                 $html.='<div class="sage-social-links">'.$links.'</div></div>';
                 return $html;
+            case 'codesnippet':
+                $title = substr(sanitize_text_field((string)($item['snippetTitle'] ?? 'Código')), 0, 120);
+                $lang = substr(sanitize_text_field((string)($item['snippetLanguage'] ?? 'Texto')), 0, 40);
+                $content = substr((string)($item['snippetContent'] ?? ''), 0, 10000);
+                $out = '<section class="sage-free-code-snippet"'.$style.'><div class="sage-free-code-header"><strong>'.esc_html($title).'</strong><span>'.esc_html($lang).'</span></div>';
+                return $out.'<pre><code>'.esc_html($content).'</code></pre></section>';
+            case 'filedownload':
+                $title = substr(sanitize_text_field((string)($item['downloadTitle'] ?? 'Baixar arquivo')), 0, 140);
+                $description = substr(sanitize_textarea_field((string)($item['downloadDescription'] ?? '')), 0, 500);
+                $label = substr(sanitize_text_field((string)($item['downloadLabel'] ?? 'Baixar arquivo')), 0, 90);
+                $url = esc_url(trim((string)($item['downloadUrl'] ?? '')), ['http', 'https']);
+                $out = '<div class="sage-free-file-download"'.$style.'>';
+                if ($title !== '') $out .= '<h3>'.esc_html($title).'</h3>';
+                if ($description !== '') $out .= '<p>'.nl2br(esc_html($description)).'</p>';
+                if ($url !== '') $out .= '<a class="sage-free-file-download-link" href="'.esc_url($url).'" target="_blank" rel="noopener noreferrer">'.esc_html($label ?: 'Baixar arquivo').'</a>';
+                else $out .= '<span class="sage-free-file-download-missing">Adicione a URL do arquivo.</span>';
+                return $out.'</div>';
+            case 'simplesteps':
+                $title = substr(sanitize_text_field((string)($item['stepsTitle'] ?? 'Como funciona')), 0, 140);
+                $rows = preg_split('/\r\n|\r|\n/', (string)($item['stepsItems'] ?? ''));
+                $out = '<section class="sage-free-simple-steps"'.$style.'>';
+                if ($title !== '') $out .= '<h3>'.esc_html($title).'</h3>';
+                $out .= '<ol>';
+                foreach (array_slice((array)$rows, 0, 8) as $row) {
+                    $parts = explode('|', (string)$row, 2);
+                    $step_title = substr(sanitize_text_field(trim($parts[0])), 0, 130);
+                    if ($step_title === '') continue;
+                    $step_description = substr(sanitize_textarea_field(trim($parts[1] ?? '')), 0, 400);
+                    $out .= '<li><strong>'.esc_html($step_title).'</strong>';
+                    if ($step_description !== '') $out .= '<p>'.esc_html($step_description).'</p>';
+                    $out .= '</li>';
+                }
+                return $out.'</ol></section>';
+            case 'teamprofile':
+                $name = substr(sanitize_text_field((string)($item['teamName'] ?? '')), 0, 120);
+                $role = substr(sanitize_text_field((string)($item['teamRole'] ?? '')), 0, 120);
+                $bio = substr(sanitize_textarea_field((string)($item['teamBio'] ?? '')), 0, 700);
+                $photo = esc_url((string)($item['teamPhoto'] ?? ''), ['http', 'https']);
+                $link = esc_url((string)($item['teamLink'] ?? ''), ['http', 'https']);
+                $out = '<article class="sage-free-team-profile"'.$style.'>';
+                if ($photo !== '') $out .= '<img class="sage-free-team-photo" loading="lazy" src="'.esc_url($photo).'" alt="'.esc_attr($name).'">';
+                $out .= '<div class="sage-free-team-content"><h3>'.esc_html($name).'</h3>';
+                if ($role !== '') $out .= '<p class="sage-free-team-role">'.esc_html($role).'</p>';
+                if ($bio !== '') $out .= '<p>'.nl2br(esc_html($bio)).'</p>';
+                if ($link !== '') $out .= '<a href="'.esc_url($link).'" target="_blank" rel="noopener noreferrer">'.esc_html__('Ver perfil', 'sageenglish-website-builder').'</a>';
+                return $out.'</div></article>';
+            case 'noticebox':
+                $kind = sanitize_key((string)($item['noticeKind'] ?? 'info'));
+                if (!in_array($kind, ['info', 'success', 'warning', 'error'], true)) $kind = 'info';
+                $title = substr(sanitize_text_field((string)($item['noticeTitle'] ?? '')), 0, 150);
+                $message = substr(sanitize_textarea_field((string)($item['noticeMessage'] ?? '')), 0, 1500);
+                return '<aside class="sage-free-noticebox sage-free-notice-'.esc_attr($kind).'" role="'.($kind === 'error' ? 'alert' : 'note').'"'.$style.'>'
+                    .($title !== '' ? '<strong class="sage-free-notice-title">'.esc_html($title).'</strong>' : '')
+                    .'<p>'.nl2br(esc_html($message)).'</p></aside>';
+            case 'simplefaq':
+                $title = substr(sanitize_text_field((string)($item['faqTitle'] ?? 'Perguntas frequentes')), 0, 140);
+                $rows = preg_split('/\r\n|\r|\n/', (string)($item['faqEntries'] ?? ''));
+                $out = '';
+                foreach (array_slice((array)$rows, 0, 12) as $row) {
+                    $parts = explode('|', $row, 2);
+                    if (count($parts) !== 2) continue;
+                    $question = substr(sanitize_text_field(trim($parts[0])), 0, 200);
+                    $answer = substr(sanitize_text_field(trim($parts[1])), 0, 800);
+                    if ($question === '' || $answer === '') continue;
+                    $out .= '<details class="sage-free-faq-entry"><summary>'.esc_html($question).'</summary><p>'.esc_html($answer).'</p></details>';
+                }
+                if ($out === '') return '';
+                return '<section class="sage-free-simple-faq"'.$style.'>'
+                    .($title !== '' ? '<h3>'.esc_html($title).'</h3>' : '').$out.'</section>';
+            case 'sectionindex':
+                $title = sanitize_text_field((string)($item['indexTitle'] ?? 'Nesta página'));
+                $title = substr($title, 0, 140);
+                $rows = preg_split('/\r\n|\r|\n/', (string)($item['indexLinks'] ?? 'Introdução | #introducao'));
+                $rows = array_slice((array)$rows, 0, 20);
+                $links = '';
+                foreach ($rows as $row) {
+                    $pieces = explode('|', $row, 2);
+                    if (count($pieces) !== 2) continue;
+                    $label = substr(sanitize_text_field(trim($pieces[0])), 0, 100);
+                    $id = trim($pieces[1]);
+                    $id = ltrim($id, '#');
+                    if (!preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/D', $id) || $label === '') continue;
+                    $links .= '<li><a href="#'.esc_attr($id).'">'.esc_html($label).'</a></li>';
+                }
+                if ($links === '') return '';
+                return '<nav class="sage-free-section-index" aria-label="'.esc_attr($title !== '' ? $title : 'Índice da página').'"'.$style.'>'
+                  .($title !== '' ? '<h3>'.esc_html($title).'</h3>' : '')
+                  .'<ol>'.$links.'</ol></nav>';
+            case 'printpage':
+                $label = sanitize_text_field((string)($item['printLabel'] ?? 'Imprimir página'));
+                $label = function_exists('mb_substr') ? substr($label, 0, 80) : substr($label, 0, 80);
+                if ($label === '') $label = 'Imprimir página';
+                $align = in_array(($item['printAlign'] ?? ''), ['left','center','right'], true) ? $item['printAlign'] : 'center';
+                // Inline click handler contains only a fixed expression; label remains escaped text.
+                return '<div class="sage-free-print-page sage-free-print-page-'.esc_attr($align).'"'.$style.'><button type="button" class="sage-free-print-page-button" onclick="window.print()">🖨 '.esc_html($label).'</button></div>';
+            case 'eventcard':
+                $title = sanitize_text_field((string)($item['eventTitle'] ?? 'Novo evento'));
+                $date = sanitize_text_field((string)($item['eventDate'] ?? ''));
+                $place = sanitize_text_field((string)($item['eventPlace'] ?? ''));
+                $details = sanitize_textarea_field((string)($item['eventDetails'] ?? ''));
+                $title = substr($title, 0, 180);
+                $date = substr($date, 0, 120);
+                $place = substr($place, 0, 180);
+                $details = substr($details, 0, 1200);
+                $html = '<section class="sage-free-event-card"'.$style.'>';
+                if ($title !== '') $html .= '<h3>'.esc_html($title).'</h3>';
+                if ($date !== '') $html .= '<p class="sage-free-event-date"><strong>Data:</strong> '.esc_html($date).'</p>';
+                if ($place !== '') $html .= '<p class="sage-free-event-place"><strong>Local:</strong> '.esc_html($place).'</p>';
+                if ($details !== '') $html .= '<p class="sage-free-event-details">'.nl2br(esc_html($details)).'</p>';
+                return $html.'</section>';
+            case 'sectionanchor':
+                // IDs are restricted to safe ASCII characters and a conservative length.
+                $anchor = strtolower((string)($item['anchorId'] ?? 'minha-secao'));
+                $anchor = preg_replace('/[^a-z0-9_-]/', '-', $anchor);
+                $anchor = substr($anchor, 0, 64);
+                if ($anchor === '') $anchor = 'minha-secao';
+                return '<span id="'.esc_attr($anchor).'" class="sage-free-section-anchor" style="display:block;scroll-margin-top:85px" aria-hidden="true"></span>';
+            case 'backtotop':
+                // Accessible anchor navigation; no JavaScript or untrusted markup.
+                $label = sanitize_text_field((string)($item['topLabel'] ?? 'Voltar ao topo'));
+                $label = function_exists('mb_substr') ? substr($label, 0, 80) : substr($label, 0, 80);
+                if ($label === '') $label = 'Voltar ao topo';
+                $align = in_array(($item['topAlign'] ?? ''), ['left','center','right'], true) ? $item['topAlign'] : 'right';
+                $variant = in_array(($item['topVariant'] ?? ''), ['solid','outline'], true) ? $item['topVariant'] : 'solid';
+                return '<div class="sage-free-back-to-top sage-free-back-to-top-'.esc_attr($align).'"'.$style.'><a class="sage-free-back-to-top-link sage-free-back-to-top-'.esc_attr($variant).'" href="#top" aria-label="'.esc_attr($label).'">↑ '.esc_html($label).'</a></div>';
+            case 'contactcard':
+                // User-provided fields are rendered as escaped text; no custom HTML.
+                $name = sanitize_text_field((string)($item['contactName'] ?? 'Entre em contato'));
+                $phone = sanitize_text_field((string)($item['contactPhone'] ?? ''));
+                $email = sanitize_email((string)($item['contactEmail'] ?? ''));
+                $address = sanitize_text_field((string)($item['contactAddress'] ?? ''));
+                $html = '<section class="sage-free-contact-card"'.$style.'>';
+                if ($name !== '') $html .= '<h3>'.esc_html($name).'</h3>';
+                if ($phone !== '') {
+                    $tel = preg_replace('/[^0-9+]/', '', $phone);
+                    $html .= '<p><strong>'.esc_html__('Telefone', 'sageenglish-website-builder').': </strong>';
+                    $html .= $tel !== '' ? '<a href="'.esc_url('tel:'.$tel, ['tel']).'">'.esc_html($phone).'</a>' : esc_html($phone);
+                    $html .= '</p>';
+                }
+                if ($email !== '') $html .= '<p><strong>E-mail: </strong><a href="'.esc_url('mailto:'.$email, ['mailto']).'">'.esc_html($email).'</a></p>';
+                if ($address !== '') $html .= '<p><strong>'.esc_html__('Endereço', 'sageenglish-website-builder').': </strong>'.esc_html($address).'</p>';
+                $html .= '</section>';
+                return $html;
+            case 'businesshours':
+                // Plain-text schedule; no user-provided HTML or code is executed.
+                $title = sanitize_text_field((string)($item['hoursTitle'] ?? 'Horário de funcionamento'));
+                $raw = (string)($item['hoursRows'] ?? "Segunda a sexta | 09:00–18:00\nSábado | 09:00–13:00\nDomingo | Fechado");
+                $raw = function_exists('mb_substr') ? substr($raw, 0, 1800) : substr($raw, 0, 1800);
+                $rows = preg_split('/\r\n|\r|\n/', $raw);
+                $html = '<section class="sage-free-business-hours"'.$style.'>';
+                if ($title !== '') $html .= '<h3>'.esc_html($title).'</h3>';
+                $html .= '<dl class="sage-free-business-hours-list">';
+                $count = 0;
+                foreach ($rows as $row) {
+                    if ($count >= 14) break;
+                    $row = trim($row);
+                    if ($row === '') continue;
+                    $parts = explode('|', $row, 2);
+                    $day = trim($parts[0]);
+                    $hours = trim($parts[1] ?? '');
+                    if ($day === '' || $hours === '') continue;
+                    $html .= '<div class="sage-free-business-hours-row"><dt>'.esc_html($day).'</dt><dd>'.esc_html($hours).'</dd></div>';
+                    $count++;
+                }
+                $html .= '</dl>';
+                $note = sanitize_textarea_field((string)($item['hoursNote'] ?? ''));
+                if ($note !== '') $html .= '<p class="sage-free-business-hours-note">'.nl2br(esc_html($note)).'</p>';
+                $html .= '</section>';
+                return $html;
+            case 'locationmap':
+                // URL is constructed server-side: users provide an address, never iframe HTML.
+                $address = isset($item['mapAddress']) && is_string($item['mapAddress']) ? trim($item['mapAddress']) : '';
+                if ($address === '') return '<div class="sage-location-map-empty"'.$style.'>'.esc_html__('Informe um endereço para exibir o mapa.', 'sageenglish-website-builder').'</div>';
+                $address = function_exists('mb_substr') ? substr($address, 0, 240) : substr($address, 0, 240);
+                $height = min(700, max(180, (int)($item['mapHeight'] ?? 360)));
+                $title = isset($item['mapTitle']) && is_string($item['mapTitle']) ? trim($item['mapTitle']) : '';
+                if ($title === '') $title = 'Mapa de localização';
+                $title = function_exists('mb_substr') ? substr($title, 0, 120) : substr($title, 0, 120);
+                $src = 'https://www.google.com/maps?q='.rawurlencode($address).'&output=embed';
+                return '<div class="sage-free-location-map"'.$style.'><iframe title="'.esc_attr($title).'" src="'.esc_url($src, ['https']).'" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen style="display:block;width:100%;height:'.$height.'px;border:0;border-radius:8px" ></iframe></div>';
             case 'sitelogo':
                 // Respect the site's Custom Logo, not a manually supplied URL.
                 $width = min(600, max(40, (int)($item['logoWidth'] ?? 180)));
@@ -2282,12 +4082,21 @@ class Sage_Page_Builder_Free_Alpha {
 
     private function render_layout($post_id) {
         $post_id = (int) $post_id;
+        $page = get_post($post_id);
+        // All entry points, including dynamic blocks and legacy pages, enforce
+        // the source page's access rules before reading or rendering its layout.
+        if (!$page instanceof WP_Post || $page->post_type !== 'page'
+            || post_password_required($page)
+            || (!is_post_publicly_viewable($page) && !current_user_can('edit_post', $post_id))) return '';
         // Shared guard also covers re-entry through Gutenberg and Pro rendering filters.
         if (isset($this->rendering_pages[$post_id]) || count($this->rendering_pages) >= 10) return '';
         $this->rendering_pages[$post_id] = true;
+        $previous_render_post_id = $this->active_render_post_id;
+        $this->active_render_post_id = $post_id;
         try {
             return $this->render_layout_contents($post_id);
         } finally {
+            $this->active_render_post_id = $previous_render_post_id;
             unset($this->rendering_pages[$post_id]);
         }
     }
@@ -2315,11 +4124,13 @@ class Sage_Page_Builder_Free_Alpha {
         if (!metadata_exists('post',$id,self::META)) return $content;
         // O bloco dinâmico já exibe o conteúdo; evita duplicação.
         $post=get_post($id);
+        if ($post && post_password_required($post)) return $content;
         if ($post && has_block('sage/builder', $post)) return $content;
         // Compatibilidade com páginas da versão 0.5 sem bloco.
         if ($post && trim((string)$post->post_content) !== '') return $content;
         return $this->render_layout($id);
     }
+}
 }
 new Sage_Page_Builder_Free_Alpha();
 Sage_Free_Sidebar_Drawer::register();

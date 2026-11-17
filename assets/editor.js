@@ -1,9 +1,28 @@
 /* Human-readable, editable source for assets/editor.js. */
-(function () {
+(async function () {
   'use strict';
+  const ui = message => typeof window.SageBuilderTranslate === 'function' ? window.SageBuilderTranslate(message) : message;
   const root = document.getElementById('sage-builder-root'),
     field = document.getElementById('sage_builder_layout');
   if (!root || !field) return;
+  if (window.SageBuilderResources) {
+    try {
+      const initialLayout=JSON.parse(field.value || '[]');
+      if (window.SageBuilderResources.needsLayout(initialLayout)) await window.SageBuilderResources.layout(initialLayout);
+      // Recovered drafts may contain widgets absent from the saved page.
+      const form=field.closest('form');
+      const key='sage-mixed-draft:'+form?.querySelector('[name="sage_page_id"]')?.value+':'+form?.querySelector('[name="_wpnonce"]')?.value;
+      let rawDraft=null; try { rawDraft=sessionStorage.getItem(key); } catch(ignore) {}
+      if (rawDraft) {
+        let draft; try { draft=JSON.parse(rawDraft); } catch(ignore) { draft=null; }
+        if (window.SageBuilderResources.needsLayout(draft?.state?.items)) await window.SageBuilderResources.layout(draft.state.items);
+      }
+    } catch(error) {
+      const message=document.createElement('p'); message.setAttribute('role','alert');
+      message.textContent=ui("Não foi possível inicializar o editor: ")+error.message;
+      root.appendChild(message); return;
+    }
+  }
   const SAGE_FREE_WIDGET_TYPES = new Set([
     'heading',
     'text',
@@ -25,6 +44,20 @@
     'blockquote',
     'breadcrumbs',
     'sitelogo',
+    'locationmap',
+    'businesshours',
+    'contactcard',
+    'backtotop',
+    'sectionanchor',
+    'eventcard',
+    'printpage',
+    'sectionindex',
+    'simplefaq',
+    'noticebox',
+    'teamprofile',
+    'simplesteps',
+    'filedownload',
+    'codesnippet',
     'sidebar_drawer',
   ]);
   let items = [],
@@ -39,14 +72,14 @@
     if (saveForm)
       saveForm.addEventListener('submit', (event) => {
         event.preventDefault();
-        alert('Layout inválido no banco de dados. Salvamento bloqueado para proteger os blocos.');
+        alert(ui("Layout inválido no banco de dados. Salvamento bloqueado para proteger os blocos."));
       });
   }
   if (!sageLayoutValid) {
     const warning = document.createElement('div');
     warning.className = 'notice notice-error';
     warning.textContent =
-      'ATENÇÃO: JSON armazenado inválido. Não salve: procure uma cópia de segurança.';
+      ui("ATENÇÃO: JSON armazenado inválido. Não salve: procure uma cópia de segurança.");
     root.before(warning);
   }
   const labels = {
@@ -70,6 +103,20 @@
     blockquote: 'Citações',
     breadcrumbs: 'Breadcrumbs',
     sitelogo: 'Logotipo do Site',
+    locationmap: 'Mapa de Localização',
+    businesshours: 'Horário de Funcionamento',
+    contactcard: 'Cartão de Contato',
+    backtotop: 'Voltar ao Topo',
+    sectionanchor: 'Marcador de Âncora',
+    eventcard: 'Cartão de Evento',
+    printpage: 'Imprimir Página',
+    sectionindex: 'Índice de Navegação',
+    simplefaq: 'Perguntas Frequentes Free',
+    noticebox: 'Aviso Informativo',
+    teamprofile: 'Perfil de Equipe Free',
+    simplesteps: 'Passo a Passo Free',
+    filedownload: 'Arquivo para Download Free',
+    codesnippet: 'Bloco de Código Free',
     sidebar_drawer: 'Sidebar Recolhível',
     pricing: 'Tabela de Preços',
     accordion: 'Sanfona',
@@ -77,6 +124,81 @@
     testimonial: 'Depoimento',
     notice: 'Aviso',
     progress: 'Barra de Progresso',
+    countdown: 'Contagem Regressiva',
+    flipbox: 'Flip Box 3D',
+    carousel: 'Carrossel Avançado',
+    hotspot: 'Hotspots Interativos',
+    contact: 'Formulário de Contato Pro',
+    tooltip: 'Tooltip / Dica Interativa Pro',
+    modal: 'Popup / Modal Pro',
+    timeline: 'Linha do Tempo Pro',
+    compare: 'Comparação Antes / Depois Pro',
+    circle: 'Progresso Circular Pro',
+    rating: 'Avaliação por Estrelas Pro',
+    animated: 'Texto Animado Pro',
+    badge: 'Etiqueta Pro',
+    highlightbox: 'Caixa de Destaque Pro',
+    quotecard: 'Citação Pro',
+    trustseal: 'Selo de Confiança Pro',
+    alertstrip: 'Faixa de Alerta Pro',
+    infocard: 'Cartão Informativo Pro',
+    stepbadge: 'Etapa Numerada Pro',
+    progressbar: 'Barra de Progresso Pro',
+    captiondivider: 'Divisor com Legenda Pro',
+    trendmetric: 'Variação Percentual Pro',
+    discountmeter: 'Indicador de Desconto Pro',
+    goaltracker: 'Meta Atingida Pro',
+    ringmeter: 'Medidor Circular Pro',
+    trafficlight: 'Semáforo de Status Pro',
+    priorityflag: 'Indicador de Prioridade Pro',
+    deadlinebadge: 'Prazo Restante Pro',
+    stockmeter: 'Indicador de Estoque Pro',
+    satisfaction: 'Satisfação do Cliente Pro',
+    batterylevel: 'Nível de Bateria Pro',
+    wifisignal: 'Sinal Wi-Fi Pro',
+    heartscore: 'Avaliação por Corações Pro',
+    qualityscale: 'Escala de Qualidade Pro',
+    riskscale: 'Escala de Risco Pro',
+    occupancy: 'Indicador de Ocupação Pro',
+    moodscale: 'Escala de Humor Pro',
+    speedometer: 'Velocímetro Pro',
+    medalrank: 'Classificação por Medalhas Pro',
+    servicestatus: 'Disponibilidade de Serviço Pro',
+    projectstatus: 'Status de Projeto Pro',
+    deliverystatus: 'Status de Entrega Pro',
+    paymentstatus: 'Status de Pagamento Pro',
+    approvalstatus: 'Status de Aprovação Pro',
+    verificationstatus: 'Status de Verificação Pro',
+    slastatus: 'Indicador de SLA Pro',
+    connectionstatus: 'Status de Conexão Pro',
+    backupstatus: 'Status de Backup Pro',
+    maintenancestatus: 'Status de Manutenção Pro',
+    publicationstatus: 'Status de Publicação Pro',
+    syncstatus: 'Status de Sincronização Pro',
+    auditstatus: 'Status de Auditoria Pro',
+    deploymentstatus: 'Status de Implantação Pro',
+    homologationstatus: 'Status de Homologação Pro',
+    reviewstatus: 'Status de Revisão Pro',
+    enrollmentstatus: 'Status de Inscrição Pro',
+    supportstatus: 'Status de Atendimento Pro',
+    npsscore: 'Pontuação NPS Pro',
+    safetyindex: 'Índice de Segurança Pro',
+    reliability: 'Índice de Confiabilidade Pro',
+    thermogauge: 'Termômetro Vertical Pro',
+    gradient: 'Título Gradiente Pro',
+    floating: 'Botão Flutuante Pro',
+    copybutton: 'Botão Copiar Pro',
+    featurelist: 'Lista de Benefícios Pro',
+    profilecard: 'Cartão de Perfil Pro',
+    statcard: 'Cartão de Estatísticas Pro',
+    datatable: 'Tabela de Dados Pro',
+    searchbar: 'Barra de Pesquisa Pro',
+    whatsapp: 'Botão WhatsApp Pro',
+    downloadbutton: 'Botão Download Pro',
+    ticker: 'Faixa de Notícias Pro',
+    divider: 'Separador Decorativo Pro',
+    signal: 'Indicador de Nível Pro',
+    steps: 'Etapas / Steps Pro',
     counter: 'Contador',
     navmenu: 'Menu de Navegação',
     'pro-gallery': 'Galeria de Imagens Pro',
@@ -200,7 +322,7 @@
     const choose = make('button', { type: 'button', className: 'button' }, 'Selecionar imagem');
     choose.onclick = () => {
       if (!window.wp || !wp.media)
-        return alert('Biblioteca de mídia indisponível. Cole a URL da imagem no campo acima.');
+        return alert(ui("Biblioteca de mídia indisponível. Cole a URL da imagem no campo acima."));
       const frame = wp.media({
         title: label,
         button: { text: 'Usar imagem' },
@@ -608,9 +730,23 @@
     future = [];
   // Keep operation identities outside the layout JSON. Indexes refer to the saved hash.
   const pricingOrigins = new WeakMap();
+  const mixedSources = new WeakMap();
+  const mixedSaveEnabled = () => [1, '1', true].includes(window.SageBuilder08?.mixedSave);
+  function mixedEnvelope() {
+    return { version: 1, entries: layoutEntries(items).map(([item, path]) =>
+      ({ path, source: mixedSources.get(item) ?? null })) };
+  }
+  function mixedEditable(item) {
+    if (!mixedSaveEnabled()) return false;
+    if (item?.type === 'pricing') return sagePricingSaveAvailable() && pricingOrigins.has(item);
+    return structuredTypes.includes(item?.type) && structuredSaveAvailable(item.type) && pricingOrigins.has(item);
+  }
+  function canMoveItem(item) {
+    return SAGE_FREE_WIDGET_TYPES.has(item?.type) || mixedEditable(item);
+  }
   const deletedPricing = new Set();
   const deletedCellPricing = new Map();
-  const structuredTypes = ['accordion', 'tabs', 'cta', 'testimonial', 'notice', 'progress', 'counter', 'navmenu', 'pro-gallery'];
+  const structuredTypes = ['accordion', 'tabs', 'cta', 'testimonial', 'notice', 'progress', 'counter', 'countdown', 'flipbox', 'carousel', 'hotspot', 'contact', 'tooltip', 'modal', 'timeline', 'compare', 'circle', 'rating', 'animated', 'badge', 'divider', 'highlightbox', 'quotecard', 'trustseal', 'alertstrip', 'infocard', 'stepbadge', 'progressbar', 'captiondivider', 'trendmetric', 'discountmeter', 'goaltracker', 'ringmeter', 'thermogauge', 'trafficlight', 'priorityflag', 'deadlinebadge', 'stockmeter', 'satisfaction', 'batterylevel', 'wifisignal', 'heartscore', 'qualityscale', 'riskscale', 'occupancy', 'moodscale', 'speedometer', 'medalrank', 'servicestatus', 'projectstatus', 'deliverystatus', 'paymentstatus', 'approvalstatus', 'verificationstatus', 'slastatus', 'connectionstatus', 'backupstatus', 'maintenancestatus', 'publicationstatus', 'syncstatus', 'auditstatus', 'deploymentstatus', 'homologationstatus', 'reviewstatus', 'enrollmentstatus', 'supportstatus', 'npsscore', 'safetyindex', 'reliability', 'gradient', 'ticker', 'floating', 'copybutton', 'featurelist', 'profilecard', 'statcard', 'datatable', 'searchbar', 'whatsapp', 'downloadbutton', 'signal', 'steps', 'navmenu', 'pro-gallery'];
   const structuredKey = type => ({ navmenu: 'menu', 'pro-gallery': 'gallery' }[type] || type);
   const deletedStructured = new Map();
   let pricingCell = null;
@@ -631,6 +767,7 @@
   }
   const initialPricingLayout = JSON.parse(JSON.stringify(items));
   layoutEntries(items).forEach(([item, path]) => {
+    mixedSources.set(item, path);
     if (item?.type === 'pricing') pricingOrigins.set(item, path.length === 1
       ? { action: 'original', index: path[0] } : { action: 'original', path });
     if (structuredTypes.includes(item?.type) && sageExtension(item)?.valid(item))
@@ -651,7 +788,7 @@
   }
   const snapshotState = () => ({
     items,
-    cards: layoutEntries(items).map(([item, path]) => [path, historyCardId(item), pricingOrigins.get(item)]),
+    cards: layoutEntries(items).map(([item, path]) => [path, historyCardId(item), pricingOrigins.get(item), mixedSources.get(item)]),
     selection: historySelection(),
     deleted: [...deletedPricing],
     deletedCells: [...deletedCellPricing],
@@ -665,11 +802,13 @@
     const target = preferred ?? state.selection;
     selected = -1;
     selectedExtensionPath = null;
-    for (const [path, id, origin] of state.cards) {
+    for (const [path, id, origin, source] of state.cards) {
       if (id === null) continue;
       const item = itemAtPath(items, path);
       historyCardIds.set(item, id);
+      if (Number.isInteger(id)) nextHistoryCardId = Math.max(nextHistoryCardId, id);
       if (origin) pricingOrigins.set(item, origin);
+      if (source) mixedSources.set(item, source);
       if (id === target) {
         selected = path[0];
         if (sageExtension(item)) selectedExtensionPath = path;
@@ -711,7 +850,7 @@
     });
     return operations;
   }
-  const hasStructuredOperations = () => structuredTypes.some(type => structuredOperations(type).length);
+  const hasStructuredOperations = () => !mixedSaveEnabled() && structuredTypes.some(type => structuredOperations(type).length);
   function projectStructured(operations) {
     const layout = clone(initialPricingLayout);
     const groups = new Map();
@@ -737,10 +876,110 @@
     });
     return groups.has('[]') ? apply(layout, groups.get('[]').commands) : layout;
   }
+  // Initial empty pages can atomically save newly inserted Free and Pro blocks.
+  // Existing layouts and every Pro edit/delete/duplicate retain the strict checks.
+  function safeInitialMixedProjection(type, operations, projected) {
+    if (initialPricingLayout.length !== 0 || !operations.every(op => op.action === 'insert' && Array.isArray(op.path) && !op.path.length)) return false;
+    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet']);
+    const isFreeBlock = block => freeNames.has(block?.type) && !(block?.type === 'divider' && sageExtension(block)?.valid(block));
+    const onlyPro = items.filter(block => !isFreeBlock(block));
+    const containsFree = items.some(block => isFreeBlock(block));
+    return containsFree && onlyPro.length === operations.length
+      && onlyPro.every((block, i) => block.type === type && JSON.stringify(block) === JSON.stringify(operations[i].item))
+      && projected.filter(block => !isFreeBlock(block)).length === onlyPro.length;
+  }
+  // Pricing predates structured widgets and its editor intentionally has no valid().
+  // Validate its append shape locally instead of calling a missing method.
+  // The PHP Pro validator remains the authority when committing the save.
+  function validQueuedPricing(item) {
+    const limits = { name: 120, price: 80, currency: 20, period: 80,
+      description: 1600, features: 1600, buttonText: 100, url: 400 };
+    if (!item || item.type !== 'pricing' || typeof item.highlight !== 'boolean') return false;
+    const keys = Object.keys(item).sort();
+    if (JSON.stringify(keys) !== JSON.stringify(['type', 'highlight', ...Object.keys(limits)].sort())) return false;
+    for (const [key, max] of Object.entries(limits)) {
+      if (typeof item[key] !== 'string' || [...item[key]].length > max
+        || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(item[key])) return false;
+    }
+    const url = item.url;
+    if (url && (!/^(?:https?:\/\/[^\s/@]+|\/(?!\/)[^\s]*)/i.test(url)
+      || /[\s\\]/.test(url))) return false;
+    return true;
+  }
+  // Verify a root-level append-only batch. Existing blocks must be byte-for-byte
+  // unchanged. Newly appended blocks may alternate between Free and Pro.
+  // Editing, moving, deleting, or inserting inside cells is not batch-supported.
+  // Distinguish a safe append-only draft from a save-ready batch. An incomplete
+  // newly added Pro card must not lock its own controls or block subsequent cards.
+  // Server-side validation remains mandatory before anything can be persisted.
+  function pendingProAppendQueue() {
+    if (items.length <= initialPricingLayout.length || items.length > 150) return null;
+    for (let i = 0; i < initialPricingLayout.length; i++) {
+      if (JSON.stringify(items[i]) !== JSON.stringify(initialPricingLayout[i])) return null;
+    }
+    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet']);
+    const appended = items.slice(initialPricingLayout.length);
+    if (appended.length > 150) return null;
+    let proCount = 0;
+    for (const item of appended) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+      const origin = pricingOrigins.get(item);
+      const proDivider = item.type === 'divider' && origin?.action === 'insert' && !!sageExtension(item)
+        && Object.keys(item).sort().join(',') === 'accent,label,size,type,value';
+      if (freeNames.has(item.type) && !proDivider) {
+        if (item.type === 'columns' || item.type === 'grid') return null;
+        continue;
+      }
+      if (!(structuredTypes.includes(item.type) || item.type === 'pricing')
+        || origin?.action !== 'insert' || (origin.path || []).length !== 0
+        || !(item.type === 'pricing' ? sagePricingSaveAvailable() : structuredSaveAvailable(item.type))) return null;
+      proCount++;
+    }
+    if (!proCount) return null;
+    if (deletedPricing.size || deletedCellPricing.size || deletedStructured.size) return null;
+    if (structuredTypes.some(type => structuredOperations(type).some(op =>
+      op.action !== 'insert' || op.path.length !== 0))) return null;
+    if (pricingOperations().some(op => op.action !== 'insert' || (op.path && op.path.length))) return null;
+    return appended;
+  }
+  function verifiedProAppendQueue() {
+    const appended = pendingProAppendQueue();
+    if (!appended) return null;
+    for (const item of appended) {
+      const origin = pricingOrigins.get(item);
+      if (origin?.action !== 'insert') continue;
+      if (!(item.type === 'pricing' ? validQueuedPricing(item) : sageExtension(item)?.valid(item))) return null;
+    }
+    return appended.map(item => ({ type: item.type, item }));
+  }
+  function pendingProAppendIssue() {
+    const appended = pendingProAppendQueue();
+    if (!appended) return null;
+    for (let i = 0; i < appended.length; i++) {
+      const item = appended[i];
+      if (pricingOrigins.get(item)?.action !== 'insert') continue;
+      if (!(item.type === 'pricing' ? validQueuedPricing(item) : sageExtension(item)?.valid(item))) {
+        return 'Widget Pro ' + (initialPricingLayout.length + i + 1) + ' (' + item.type +
+          ') tem campos incompletos ou inválidos. Corrija-o ou exclua-o antes de salvar.';
+      }
+    }
+    return null;
+  }
   function structuredReady(type, path = []) {
-    if (!structuredSaveAvailable(type) || pricingOperations().length
+    if (mixedSaveEnabled()) {
+      if (!structuredSaveAvailable(type)) return false;
+      if (!path.length) return true;
+      const parent = items[path[0]];
+      return path.length === 2 && ['columns','grid'].includes(parent?.type)
+        && Array.isArray(parent.columns?.[path[1]]);
+    }
+    const operations = structuredOperations(type);
+    const projected = projectStructured(operations);
+    const batchAppend = pendingProAppendQueue();
+    if (!structuredSaveAvailable(type) || (!batchAppend && (pricingOperations().length
       || structuredTypes.some(other => other !== type && structuredOperations(other).length)
-      || JSON.stringify(projectStructured(structuredOperations(type))) !== JSON.stringify(items)) return false;
+      || (JSON.stringify(projected) !== JSON.stringify(items)
+        && !safeInitialMixedProjection(type, operations, projected))))) return false;
     if (!path.length) return true;
     const [container, cell] = path;
     const parent = items[container];
@@ -749,7 +988,7 @@
       && (parent.type !== 'grid' || cell < Math.min(4, Math.max(2, Number(parent.gridCols ?? 2)))
         * Math.min(3, Math.max(1, Number(parent.gridRows ?? 2))));
   }
-  const structuredPendingMessage = 'Salve ou desfaça as alterações pendentes antes de editar este widget Pro.';
+  const structuredPendingMessage = ui("Salve ou desfaça as alterações pendentes antes de editar este widget Pro.");
   function structuredAction(type, action, path) {
     const parent = action === 'insert' ? path : path.slice(0, -1);
     if (!structuredReady(type, parent)) return alert(structuredPendingMessage);
@@ -758,23 +997,97 @@
     const item = blocks[index];
     const origin = pricingOrigins.get(item);
     if (action !== 'insert' && (!origin || item?.type !== type)) return;
-    if (action === 'duplicate' && origin.action === 'original'
+    if (!mixedSaveEnabled() && action === 'duplicate' && origin.action === 'original'
       && JSON.stringify(item) !== JSON.stringify(itemAtPath(initialPricingLayout, origin.path)))
-      return alert('Salve ou desfaça a edição antes de duplicar este widget.');
+      return alert(ui("Salve ou desfaça a edição antes de duplicar este widget."));
     const limit = parent.length ? 25 : 150;
     if (action !== 'delete' && (blocks.length >= limit || structuredOperations(type).length >= 150))
-      return alert('Limite de elementos ou operações atingido.');
+      return alert(ui("Limite de elementos ou operações atingido."));
     if (action === 'delete' && origin.action === 'original'
       && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))
-      && structuredOperations(type).length >= 150) return alert('Limite de operações atingido.');
+      && structuredOperations(type).length >= 150) return alert(ui("Limite de operações atingido."));
     const deletionMessage = {
       accordion: 'Excluir esta Sanfona?',
       tabs: 'Excluir este widget de Abas?',
       testimonial: 'Excluir este Depoimento?',
       notice: 'Excluir este Aviso?',
       progress: 'Excluir esta Barra de Progresso?',
+      countdown: 'Excluir esta Contagem Regressiva?',
+      flipbox: 'Excluir este Flip Box 3D?',
+      carousel: 'Excluir este Carrossel?',
+      hotspot: 'Excluir estes Hotspots?',
+      contact: 'Excluir este Formulário de Contato?',
+      tooltip: 'Excluir esta Dica Interativa?',
+      modal: 'Excluir este Popup?',
+      timeline: 'Excluir este Marco?',
+      compare: 'Excluir esta Comparação?',
+      circle: 'Excluir este Progresso Circular?',
+      rating: ui("Excluir esta Avaliação por Estrelas?"),
+      animated: 'Excluir este Texto Animado?',
+      badge: 'Excluir esta Etiqueta Pro?',
+      highlightbox: 'Excluir esta Caixa de Destaque Pro?',
+      quotecard: ui("Excluir esta Citação Pro?"),
+      trustseal: ui("Excluir este Selo de Confiança Pro?"),
+      alertstrip: 'Excluir esta Faixa de Alerta Pro?',
+      infocard: ui("Excluir este Cartão Informativo Pro?"),
+      stepbadge: 'Excluir esta Etapa Numerada Pro?',
+      progressbar: 'Excluir esta Barra de Progresso Pro?',
+      captiondivider: 'Excluir este Divisor com Legenda Pro?',
+      trendmetric: ui("Excluir esta Variação Percentual Pro?"),
+      discountmeter: 'Excluir este Indicador de Desconto Pro?',
+      goaltracker: 'Excluir esta Meta Atingida Pro?',
+      ringmeter: 'Excluir este Medidor Circular Pro?',
+      trafficlight: ui("Excluir este Semáforo de Status Pro?"),
+      priorityflag: 'Excluir este Indicador de Prioridade Pro?',
+      deadlinebadge: 'Excluir este Prazo Restante Pro?',
+      stockmeter: 'Excluir este Indicador de Estoque Pro?',
+      satisfaction: ui("Excluir este Satisfação do Cliente Pro?"),
+      batterylevel: ui("Excluir este Nível de Bateria Pro?"),
+      wifisignal: 'Excluir este Sinal Wi-Fi Pro?',
+      heartscore: ui("Excluir esta Avaliação por Corações Pro?"),
+      qualityscale: 'Excluir esta Escala de Qualidade Pro?',
+      riskscale: 'Excluir esta Escala de Risco Pro?',
+      occupancy: ui("Excluir este Indicador de Ocupação Pro?"),
+      moodscale: 'Excluir esta Escala de Humor Pro?',
+      speedometer: ui("Excluir este Velocímetro Pro?"),
+      medalrank: ui("Excluir esta Classificação por Medalhas Pro?"),
+      servicestatus: ui("Excluir esta Disponibilidade de Serviço Pro?"),
+    projectstatus: 'Excluir esta Status de Projeto Pro?',
+    deliverystatus: 'Excluir este Status de Entrega Pro?',
+    paymentstatus: 'Excluir este Status de Pagamento Pro?',
+    approvalstatus: ui("Excluir este Status de Aprovação Pro?"),
+    verificationstatus: ui("Excluir este Status de Verificação Pro?"),
+    slastatus: 'Excluir este Indicador de SLA Pro?',
+    connectionstatus: ui("Excluir este Status de Conexão Pro?"),
+    backupstatus: 'Excluir este Status de Backup Pro?',
+    maintenancestatus: ui("Excluir este Status de Manutenção Pro?"),
+    publicationstatus: ui("Excluir este Status de Publicação Pro?"),
+    syncstatus: ui("Excluir este Status de Sincronização Pro?"),
+    auditstatus: 'Excluir este Status de Auditoria Pro?',
+    deploymentstatus: ui("Excluir este Status de Implantação Pro?"),
+    homologationstatus: ui("Excluir este Status de Homologação Pro?"),
+    reviewstatus: ui("Excluir este Status de Revisão Pro?"),
+    enrollmentstatus: ui("Excluir este Status de Inscrição Pro?"),
+    supportstatus: 'Excluir este Status de Atendimento Pro?',
+    npsscore: ui("Excluir esta Pontuação NPS Pro?"),
+    safetyindex: ui("Excluir este Índice de Segurança Pro?"),
+      thermogauge: ui("Excluir este Termômetro Vertical Pro?"),
+      gradient: 'Excluir este Título Gradiente?',
+      floating: 'Excluir este Botão Flutuante?',
+      copybutton: 'Excluir este Botão Copiar?',
+      featurelist: 'Excluir esta Lista de Benefícios?',
+      profilecard: 'Excluir este Cartão de Perfil?',
+      statcard: 'Excluir este Cartão de Estatísticas?',
+      datatable: 'Excluir esta Tabela de Dados?',
+      searchbar: 'Excluir esta Barra de Pesquisa?',
+      whatsapp: 'Excluir este Botão WhatsApp?',
+      downloadbutton: 'Excluir este Botão Download?', 
+      ticker: 'Excluir esta Faixa de Notícias?',
+      divider: 'Excluir este Separador Decorativo Pro?',
+      signal: 'Excluir este Indicador de Nível?',
+      steps: 'Excluir este indicador de etapas?',
       counter: 'Excluir este Contador?',
-      navmenu: 'Excluir este Menu de Navegação?',
+      navmenu: ui("Excluir este Menu de Navegação?"),
       'pro-gallery': 'Excluir esta Galeria de Imagens Pro?',
       cta: 'Excluir esta Chamada para Ação?'
     };
@@ -787,7 +1100,7 @@
       selectedExtensionPath = null;
     } else {
       const append = action === 'insert' || origin.action === 'insert';
-      const copy = action === 'insert' ? { type, ...sageExtension({ type }).read({}) } : clone(item);
+      const copy = action === 'insert' ? { type, ...sageAdapter(type).read({}) } : clone(item);
       const position = append ? blocks.length : index + 1;
       pricingOrigins.set(copy, append ? { action: 'insert', path: parent.slice() } : { action: 'duplicate', path: origin.path });
       blocks.splice(position, 0, copy);
@@ -799,7 +1112,7 @@
     else root.querySelector('.sage-palette-search')?.focus();
   }
   function focusStructuredSelection() {
-    const control = root.querySelector('.sage-pro-accordion-controls input:enabled, .sage-pro-accordion-controls textarea:enabled, .sage-pro-tabs-controls input:enabled, .sage-pro-tabs-controls textarea:enabled, .sage-pro-cta-controls input:enabled, .sage-pro-testimonial-controls textarea:enabled, .sage-pro-notice-controls input:enabled, .sage-pro-progress-controls input:enabled, .sage-pro-counter-controls input:enabled, .sage-pro-menu-controls select:enabled, .sage-pro-gallery-controls input:enabled');
+    const control = root.querySelector('.sage-pro-accordion-controls input:enabled, .sage-pro-accordion-controls textarea:enabled, .sage-pro-tabs-controls input:enabled, .sage-pro-tabs-controls textarea:enabled, .sage-pro-cta-controls input:enabled, .sage-pro-testimonial-controls textarea:enabled, .sage-pro-notice-controls input:enabled, .sage-pro-progress-controls input:enabled, .sage-pro-counter-controls input:enabled, .sage-pro-countdown-controls input:enabled, .sage-pro-flipbox-controls input:enabled, .sage-pro-flipbox-controls textarea:enabled, .sage-pro-carousel-controls input:enabled, .sage-pro-carousel-controls textarea:enabled, .sage-pro-hotspot-controls input:enabled, .sage-pro-hotspot-controls textarea:enabled, .sage-pro-contact-controls input:enabled, .sage-pro-contact-controls textarea:enabled, .sage-pro-circle-controls input:enabled, .sage-pro-rating-controls input:enabled, .sage-pro-animated-controls input:enabled, .sage-pro-badge-controls input:enabled, .sage-pro-highlightbox-controls input:enabled, .sage-pro-quotecard-controls input:enabled, .sage-pro-trustseal-controls input:enabled, .sage-pro-alertstrip-controls input:enabled, .sage-pro-infocard-controls input:enabled, .sage-pro-stepbadge-controls input:enabled, .sage-pro-progressbar-controls input:enabled, .sage-pro-captiondivider-controls input:enabled, .sage-pro-trendmetric-controls input:enabled, .sage-pro-discountmeter-controls input:enabled, .sage-pro-gradient-controls input:enabled, .sage-pro-ticker-controls input:enabled, .sage-pro-floating-controls input:enabled, .sage-pro-copybutton-controls input:enabled, .sage-pro-copybutton-controls textarea:enabled, .sage-pro-featurelist-controls input:enabled, .sage-pro-featurelist-controls textarea:enabled, .sage-pro-profilecard-controls input:enabled, .sage-pro-profilecard-controls textarea:enabled, .sage-pro-statcard-controls input:enabled, .sage-pro-statcard-controls textarea:enabled, .sage-pro-datatable-controls input:enabled, .sage-pro-datatable-controls textarea:enabled, .sage-pro-searchbar-controls input:enabled, .sage-pro-whatsapp-controls input:enabled, .sage-pro-downloadbutton-controls input:enabled, .sage-pro-divider-controls input:enabled, .sage-pro-signal-controls input:enabled, .sage-pro-steps-controls input:enabled, .sage-pro-compare-controls input:enabled, .sage-pro-compare-controls textarea:enabled, .sage-pro-timeline-controls input:enabled, .sage-pro-timeline-controls textarea:enabled, .sage-pro-modal-controls input:enabled, .sage-pro-modal-controls textarea:enabled, .sage-pro-tooltip-controls input:enabled, .sage-pro-tooltip-controls textarea:enabled, .sage-pro-tooltip-controls select:enabled, .sage-pro-menu-controls select:enabled, .sage-pro-gallery-controls input:enabled');
     const preview = root.querySelector('[data-sage-extension-path="' + CSS.escape(JSON.stringify(selectedExtensionPath)) + '"]');
     (control || preview?.parentElement)?.focus({ preventScroll: true });
   }
@@ -830,6 +1143,8 @@
     return layout;
   }
   function cellPricingReady(path, explain = false) {
+    if (mixedSaveEnabled()) return !!path && sagePricingSaveAvailable()
+      && Array.isArray(items[path[0]]?.columns?.[path[1]]);
     if (!path || !sagePricingSaveAvailable() || hasStructuredOperations()) return false;
     const [container, cell] = path;
     const parent = items[container];
@@ -840,7 +1155,7 @@
       && (saved.type !== 'grid' || cell < Math.min(4, Math.max(2, Number(saved.gridCols ?? 2)))
         * Math.min(3, Math.max(1, Number(saved.gridRows ?? 2))))
       && JSON.stringify(projectCellPricing(operations)) === JSON.stringify(items);
-    if (!ready && explain) alert('Salve ou desfaça as outras alterações antes de operar nesta célula.');
+    if (!ready && explain) alert(ui("Salve ou desfaça as outras alterações antes de operar nesta célula."));
     return ready;
   }
   const containsPro = children => Array.isArray(children) && children.some(child => !SAGE_FREE_WIDGET_TYPES.has(child?.type));
@@ -861,7 +1176,7 @@
   }
   function pricingOperationLimit() {
     if (pricingOperations().length < 150) return false;
-    alert('Limite de 150 operações de Tabela de Preços por salvamento atingido.');
+    alert(ui("Limite de 150 operações de Tabela de Preços por salvamento atingido."));
     return true;
   }
   function applyHistory(from, to, command) {
@@ -884,7 +1199,17 @@
     if (history.length > 40) history.shift();
     future = [];
   }
-  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const clone = (o) => {
+    const copy = JSON.parse(JSON.stringify(o));
+    function inherit(from, to) {
+      if (!from || typeof from !== 'object' || !to || typeof to !== 'object') return;
+      if (mixedSources.has(from)) mixedSources.set(to, mixedSources.get(from));
+      if (pricingOrigins.has(from)) pricingOrigins.set(to, pricingOrigins.get(from));
+      for (const key of Object.keys(from)) inherit(from[key], to[key]);
+    }
+    inherit(o, copy);
+    return copy;
+  };
   let dragging = null;
   function clearDropMarks() {
     document
@@ -905,7 +1230,7 @@
     if (!from || !to || JSON.stringify(from) === JSON.stringify(to)) return;
     let obj = take(from);
     if (!obj) return;
-    if (!SAGE_FREE_WIDGET_TYPES.has(obj.type)) return;
+    if (!canMoveItem(obj)) return;
     if (['columns', 'grid'].includes(obj.type) && to.length === 3) return;
     let dest = to.length === 1 ? items : items[to[0]]?.columns?.[to[1]];
     if (!dest) return;
@@ -913,8 +1238,9 @@
     remember();
     let origin = from.length === 1 ? items : items[from[0]].columns[from[1]];
     origin.splice(from[from.length - 1], 1);
-    let idx = Math.min(to[to.length - 1], dest.length);
+    let idx = to[to.length - 1];
     if (origin === dest && from[from.length - 1] < idx) idx--;
+    idx = Math.min(idx, dest.length);
     dest.splice(idx, 0, obj);
     selected = -1; selectedExtensionPath = null; extensionSession = null;
     draw();
@@ -1014,12 +1340,12 @@
     )
       return;
     if (columns[targetColumn].length >= 25) {
-      alert('A coluna de destino já tem 25 elementos.');
+      alert(ui("A coluna de destino já tem 25 elementos."));
       return;
     }
     const source = columns[sourceColumn];
     if (sourceIndex < 0 || sourceIndex >= source.length) return;
-    if (!SAGE_FREE_WIDGET_TYPES.has(source[sourceIndex]?.type)) return;
+    if (!canMoveItem(source[sourceIndex])) return;
     remember();
     columns[targetColumn].push(source.splice(sourceIndex, 1)[0]);
     selected = -1; selectedExtensionPath = null; extensionSession = null;
@@ -1034,7 +1360,7 @@
     if (!Array.isArray(column)) return;
     const next = childIndex + direction;
     if (childIndex < 0 || next < 0 || next >= column.length) return;
-    if (!SAGE_FREE_WIDGET_TYPES.has(column[childIndex]?.type)) return;
+    if (!canMoveItem(column[childIndex])) return;
     remember();
     const element = column.splice(childIndex, 1)[0];
     column.splice(next, 0, element);
@@ -1079,7 +1405,7 @@
     sageSaveStatus.classList.toggle('sage-save-status-dirty', dirty);
     sageSaveStatus.textContent = dirty
       ? '● Alterações não salvas — clique em Save in Sage Builder.'
-      : '✓ Nenhuma alteração pendente no layout.';
+      : ui("✓ Nenhuma alteração pendente no layout.");
     sageSaveStatus.dataset.dirty = dirty ? '1' : '0';
     const proDirty = sageProDirty() && !sagePricingSaveAvailable();
     if (proDirty) sageSaveStatus.textContent = 'Tabela de Preços alterada somente nesta sessão. Salvamento Pro indisponível nesta etapa. Desfaça as alterações Pro para salvar o restante.';
@@ -1118,7 +1444,7 @@
     const sageMediaAuditButton = document.createElement('button');
     sageMediaAuditButton.type = 'button';
     sageMediaAuditButton.className = 'button sage-preflight-button';
-    sageMediaAuditButton.textContent = 'Auditar mídias do layout';
+    sageMediaAuditButton.textContent = ui("Auditar mídias do layout");
     const sageMediaAuditResult = document.createElement('p');
     sageMediaAuditResult.className = 'description';
     sageMediaAuditResult.setAttribute('role', 'status');
@@ -1257,7 +1583,7 @@
     const recoveryPreviewButton = document.createElement('button');
     recoveryPreviewButton.type = 'button';
     recoveryPreviewButton.className = 'button sage-preflight-button';
-    recoveryPreviewButton.textContent = 'Prévia de recuperação (sem aplicar)';
+    recoveryPreviewButton.textContent = ui("Prévia de recuperação (sem aplicar)");
     const recoveryPreviewInput = document.createElement('input');
     recoveryPreviewInput.type = 'file';
     recoveryPreviewInput.accept = '.json,application/json';
@@ -1272,14 +1598,14 @@
     recoveryPreviewButton.addEventListener('click', () => {
       recoveryPreviewInput.value = '';
       recoveryPreviewStatus.textContent =
-        'Selecione o arquivo JSON para visualizar o resultado. Nenhum dado será aplicado ou salvo.';
+        ui("Selecione o arquivo JSON para visualizar o resultado. Nenhum dado será aplicado ou salvo.");
       recoveryPreviewInput.click();
     });
     recoveryPreviewInput.addEventListener('change', async () => {
       const file = recoveryPreviewInput.files && recoveryPreviewInput.files[0];
       if (!file) return;
       try {
-        if (!sageLayoutValid) throw Error('Layout do banco inválido; recuperação indisponível.');
+        if (!sageLayoutValid) throw Error(ui("Layout do banco inválido; recuperação indisponível."));
         if (file.size > 10 * 1024 * 1024) throw Error('Arquivo excede 10 MB.');
         const data = JSON.parse(await file.text());
         if (
@@ -1288,17 +1614,17 @@
           data.formatVersion !== 1 ||
           !Array.isArray(data.layout)
         )
-          throw Error('Arquivo não é um backup Sage reconhecido.');
+          throw Error(ui("Arquivo não é um backup Sage reconhecido."));
         const pageId = Number(form.querySelector('input[name="sage_page_id"]')?.value);
         if (!Number.isSafeInteger(pageId) || data.pageId !== pageId)
-          throw Error('Backup de outra página: recuperação bloqueada.');
+          throw Error(ui("Backup de outra página: recuperação bloqueada."));
         if (
           data.layout.length > 150 ||
           data.layout.some(
             (b) => !b || typeof b !== 'object' || Array.isArray(b) || typeof b.type !== 'string',
           )
         )
-          throw Error('Estrutura inválida.');
+          throw Error(ui("Estrutura inválida."));
         const same = JSON.stringify(data.layout) === JSON.stringify(items);
         const oldTypes = items.map((b) => b.type),
           newTypes = data.layout.map((b) => b.type);
@@ -1322,11 +1648,11 @@
             ' bloco(s). ' +
             (typesChanged
               ? 'Tipos ou quantidades de blocos diferentes. '
-              : 'Os tipos e quantidades coincidem, mas há diferenças no conteúdo ou na ordem. ') +
+              : ui("Os tipos e quantidades coincidem, mas há diferenças no conteúdo ou na ordem. ")) +
             'Nenhum dado foi aplicado ou salvo.';
       } catch (e) {
         recoveryPreviewStatus.textContent =
-          'Atenção: ' + e.message + ' Nenhum dado foi aplicado ou salvo.';
+          ui("Atenção: ") + e.message + ' Nenhum dado foi aplicado ou salvo.';
       } finally {
         recoveryPreviewInput.value = '';
         recoveryPreviewStatus.scrollIntoView({ block: 'center', behavior: 'auto' });
@@ -1338,7 +1664,7 @@
     const recoveryApplyButton = document.createElement('button');
     recoveryApplyButton.type = 'button';
     recoveryApplyButton.className = 'button sage-preflight-button';
-    recoveryApplyButton.textContent = 'Restaurar backup no editor (com confirmação)';
+    recoveryApplyButton.textContent = ui("Restaurar backup no editor (com confirmação)");
     const recoveryApplyInput = document.createElement('input');
     recoveryApplyInput.type = 'file';
     recoveryApplyInput.accept = '.json,application/json';
@@ -1358,7 +1684,7 @@
       const f = recoveryApplyInput.files && recoveryApplyInput.files[0];
       if (!f) return;
       try {
-        if (!sageLayoutValid) throw Error('Layout original inválido; restauração bloqueada.');
+        if (!sageLayoutValid) throw Error(ui("Layout original inválido; restauração bloqueada."));
         if (f.size > 10 * 1024 * 1024) throw Error('Arquivo excede 10 MB.');
         const data = JSON.parse(await f.text());
         if (
@@ -1367,20 +1693,20 @@
           data.formatVersion !== 1 ||
           !Array.isArray(data.layout)
         )
-          throw Error('Este arquivo não é um backup Sage reconhecido.');
+          throw Error(ui("Este arquivo não é um backup Sage reconhecido."));
         const pageId = Number(form.querySelector('input[name="sage_page_id"]')?.value);
         if (!Number.isSafeInteger(pageId) || data.pageId !== pageId)
-          throw Error('Backup pertence a outra página. Restauração bloqueada.');
+          throw Error(ui("Backup pertence a outra página. Restauração bloqueada."));
         if (
           data.layout.length > 150 ||
           data.layout.some(
             (b) => !b || typeof b !== 'object' || Array.isArray(b) || typeof b.type !== 'string',
           )
         )
-          throw Error('Estrutura de blocos inválida.');
+          throw Error(ui("Estrutura de blocos inválida."));
         if (JSON.stringify(data.layout) === JSON.stringify(items)) {
           recoveryApplyStatus.textContent =
-            '✓ Backup idêntico ao editor. Nada para restaurar; nenhuma alteração foi feita.';
+            ui("✓ Backup idêntico ao editor. Nada para restaurar; nenhuma alteração foi feita.");
           return;
         }
         // 1.7.342: concise difference summary before any destructive in-editor replacement.
@@ -1393,7 +1719,7 @@
         const changedOrderOrType = JSON.stringify(currentTypes) !== JSON.stringify(backupTypes);
         const detail = changedOrderOrType
           ? 'A quantidade, os tipos ou a ordem dos blocos podem mudar.'
-          : 'A estrutura é semelhante, mas há diferenças no conteúdo.';
+          : ui("A estrutura é semelhante, mas há diferenças no conteúdo.");
         const message =
           'CONFIRMAR RESTAURAÇÃO DO EDITOR?\n\n' +
           summary +
@@ -1402,10 +1728,11 @@
           '\n\nO backup substituirá os blocos SOMENTE no editor. Nada será salvo no WordPress automaticamente. É possível usar Desfazer antes de salvar.';
         if (!window.confirm(message)) {
           recoveryApplyStatus.textContent =
-            'Restauração cancelada. ' + summary + ' Nenhuma alteração foi feita.';
+            ui("Restauração cancelada. ") + summary + ui(" Nenhuma alteração foi feita.");
           return;
         }
         remember();
+        await window.SageBuilderResources?.layout(data.layout);
         items = clone(data.layout);
         deletedPricing.clear();
         deletedCellPricing.clear();
@@ -1414,13 +1741,13 @@
         draw();
         sync();
         recoveryApplyStatus.textContent =
-          '✓ Restauração no editor concluída. ' +
+          ui("✓ Restauração no editor concluída. ") +
           summary +
           ' Agora: ' +
           items.length +
           ' bloco(s). NÃO salvo no WordPress. Use Desfazer para reverter.';
       } catch (e) {
-        recoveryApplyStatus.textContent = 'Atenção: ' + e.message + ' Nenhum backup foi aplicado.';
+        recoveryApplyStatus.textContent = ui("Atenção: ") + e.message + ' Nenhum backup foi aplicado.';
       } finally {
         recoveryApplyInput.value = '';
       }
@@ -1430,7 +1757,7 @@
       const f = verifyBackupInput.files && verifyBackupInput.files[0];
       if (!f) return;
       try {
-        if (!sageLayoutValid) throw Error('Layout original inválido; comparação indisponível.');
+        if (!sageLayoutValid) throw Error(ui("Layout original inválido; comparação indisponível."));
         if (f.size > 10 * 1024 * 1024) throw Error('Arquivo excede 10 MB.');
         const data = JSON.parse(await f.text());
         if (
@@ -1439,25 +1766,25 @@
           data.formatVersion !== 1 ||
           !Array.isArray(data.layout)
         )
-          throw Error('Este arquivo não é um backup Sage reconhecido.');
+          throw Error(ui("Este arquivo não é um backup Sage reconhecido."));
         const id = Number(form.querySelector('input[name="sage_page_id"]')?.value);
         if (!Number.isSafeInteger(id) || data.pageId !== id)
-          throw Error('Backup pertence a outra página. Nenhum dado foi alterado.');
+          throw Error(ui("Backup pertence a outra página. Nenhum dado foi alterado."));
         if (
           data.layout.length > 150 ||
           data.layout.some(
             (b) => !b || typeof b !== 'object' || Array.isArray(b) || typeof b.type !== 'string',
           )
         )
-          throw Error('Estrutura de blocos inválida.');
+          throw Error(ui("Estrutura de blocos inválida."));
         const matches = JSON.stringify(data.layout) === JSON.stringify(items);
         verifyBackupStatus.textContent = matches
           ? '✓ Backup conferido: ' +
             data.layout.length +
             ' bloco(s), mesma página e mesmo conteúdo do editor. Nada foi importado ou salvo.'
-          : 'Atenção: backup válido da mesma página, mas diferente do layout aberto. Nenhum dado foi alterado.';
+          : ui("Atenção: backup válido da mesma página, mas diferente do layout aberto. Nenhum dado foi alterado.");
       } catch (e) {
-        verifyBackupStatus.textContent = 'Atenção: ' + e.message;
+        verifyBackupStatus.textContent = ui("Atenção: ") + e.message;
       } finally {
         verifyBackupInput.value = '';
       }
@@ -1466,12 +1793,12 @@
       try {
         if (!sageLayoutValid)
           throw Error(
-            'Layout original inválido. Backup interrompido para evitar uma cópia enganosa.',
+            ui("Layout original inválido. Backup interrompido para evitar uma cópia enganosa."),
           );
         if (!saveAction || saveAction.value !== 'sage_builder_save')
-          throw Error('Formulário de edição não identificado.');
+          throw Error(ui("Formulário de edição não identificado."));
         const pageId = backupAnchor?.value || '';
-        if (!/^[1-9]\d*$/.test(pageId)) throw Error('ID da página inválido.');
+        if (!/^[1-9]\d*$/.test(pageId)) throw Error(ui("ID da página inválido."));
         const current = JSON.parse(JSON.stringify(items));
         if (
           !Array.isArray(current) ||
@@ -1480,7 +1807,7 @@
             (b) => !b || typeof b !== 'object' || Array.isArray(b) || typeof b.type !== 'string',
           )
         )
-          throw Error('Estrutura inválida. Nenhum backup foi gerado.');
+          throw Error(ui("Estrutura inválida. Nenhum backup foi gerado."));
         const payload = {
           format: 'sage-page-builder-layout-backup',
           formatVersion: 1,
@@ -1502,7 +1829,7 @@
           current.length +
           ' bloco(s). Nenhum dado foi enviado ou salvo no WordPress.';
       } catch (e) {
-        backupStatus.textContent = 'Atenção: ' + e.message;
+        backupStatus.textContent = ui("Atenção: ") + e.message;
       }
     });
     const button = document.createElement('button');
@@ -1528,7 +1855,7 @@
     checkSend.insertAdjacentElement('afterend', sendResult);
     checkSend.addEventListener('click', function () {
       try {
-        if (!sageLayoutValid) throw new Error('O layout original é inválido. Não salve.');
+        if (!sageLayoutValid) throw new Error(ui("O layout original é inválido. Não salve."));
         const action = form.getAttribute('action') || '';
         const actionUrl = new URL(action, window.location.href);
         if (
@@ -1536,13 +1863,13 @@
           !/\/wp-admin\/admin-post\.php$/.test(actionUrl.pathname)
         )
           throw new Error('Destino de salvamento inesperado.');
-        if (form.method.toLowerCase() !== 'post') throw new Error('O formulário não usa POST.');
+        if (form.method.toLowerCase() !== 'post') throw new Error(ui("O formulário não usa POST."));
         if (form.querySelector('input[name="action"]')?.value !== 'sage_builder_save')
-          throw new Error('Ação de salvamento não identificada.');
+          throw new Error(ui("Ação de salvamento não identificada."));
         const postId = form.querySelector('input[name="sage_page_id"]')?.value || '';
-        if (!/^[1-9]\d*$/.test(postId)) throw new Error('ID da página ausente ou inválido.');
+        if (!/^[1-9]\d*$/.test(postId)) throw new Error(ui("ID da página ausente ou inválido."));
         if (!form.querySelector('input[name="_wpnonce"]')?.value)
-          throw new Error('Token de segurança ausente.');
+          throw new Error(ui("Token de segurança ausente."));
         const now = JSON.stringify(items);
         const parsed = JSON.parse(now);
         if (
@@ -1552,7 +1879,7 @@
             (b) => !b || typeof b !== 'object' || Array.isArray(b) || typeof b.type !== 'string',
           )
         )
-          throw new Error('Estrutura de blocos inválida.');
+          throw new Error(ui("Estrutura de blocos inválida."));
         if (!field.name || field.name !== 'sage_builder_layout')
           throw new Error('Campo de layout ausente.');
         // The hidden field can be updated on actual submission by the existing sync() function.
@@ -1566,18 +1893,18 @@
           ' bloco(s), destino e token presentes. Nenhum dado foi enviado. Esta checagem não testa servidor, permissões ou outros plugins.';
       } catch (error) {
         sendResult.className = 'sage-preflight-result sage-preflight-error';
-        sendResult.textContent = 'Atenção: ' + error.message + ' Nenhum dado foi enviado.';
+        sendResult.textContent = ui("Atenção: ") + error.message + ' Nenhum dado foi enviado.';
       }
     });
     button.addEventListener('click', function () {
       try {
         if (!sageLayoutValid)
-          throw new Error('O layout carregado do banco de dados é inválido. Não salve.');
+          throw new Error(ui("O layout carregado do banco de dados é inválido. Não salve."));
         // Read current editor state without changing any persisted values.
         const serialized = JSON.stringify(items);
         const parsed = JSON.parse(serialized);
-        if (!Array.isArray(parsed)) throw new Error('O layout não é uma lista de blocos.');
-        if (parsed.length > 150) throw new Error('Mais de 150 blocos no nível principal.');
+        if (!Array.isArray(parsed)) throw new Error(ui("O layout não é uma lista de blocos."));
+        if (parsed.length > 150) throw new Error(ui("Mais de 150 blocos no nível principal."));
         if (
           parsed.some(
             (block) =>
@@ -1587,11 +1914,11 @@
               typeof block.type !== 'string',
           )
         )
-          throw new Error('Há um bloco com estrutura inválida.');
+          throw new Error(ui("Há um bloco com estrutura inválida."));
         if (!form.querySelector('input[name="_wpnonce"]'))
-          throw new Error('Token de segurança do WordPress ausente.');
+          throw new Error(ui("Token de segurança do WordPress ausente."));
         if (!form.querySelector('input[name="sage_page_id"]'))
-          throw new Error('ID da página ausente.');
+          throw new Error(ui("ID da página ausente."));
         result.className = 'sage-preflight-result sage-preflight-ok';
         result.textContent =
           '✓ Layout válido: ' +
@@ -1599,7 +1926,7 @@
           ' bloco(s) principal(is). Esta verificação não salva a página e não avalia erros de outros plugins.';
       } catch (error) {
         result.className = 'sage-preflight-result sage-preflight-error';
-        result.textContent = 'Atenção: ' + error.message;
+        result.textContent = ui("Atenção: ") + error.message;
       }
     });
   })();
@@ -1670,7 +1997,7 @@
       root.parentNode.insertBefore(n, root);
     }
     n.textContent =
-      'Ordem alterada no editor. Clique em Salvar no Sage Builder e aguarde a confirmação do WordPress.';
+      ui("Ordem alterada no editor. Clique em Salvar no Sage Builder e aguarde a confirmação do WordPress.");
   }
 
   // Guarantee latest state is serialized before native WordPress form submission.
@@ -1685,6 +2012,15 @@
       return [type, input];
     }));
     sageForm.appendChild(operationsField);
+    const mixedField = make('input', { type: 'hidden', name: 'sage_mixed_layout' });
+    mixedField.disabled = true;
+    sageForm.appendChild(mixedField);
+    const mixedAttempt = make('input', { type: 'hidden', name: 'sage_save_attempt' });
+    mixedAttempt.disabled = !mixedSaveEnabled();
+    sageForm.appendChild(mixedAttempt);
+    const multiProField = make('input', { type: 'hidden', name: 'sage_multi_pro_append' });
+    multiProField.disabled = true;
+    sageForm.appendChild(multiProField);
     // 1.7.343: validate the exact JSON before the native form is submitted.
     // Keep the existing server save endpoint and WordPress nonce flow unchanged.
     const sageSubmitFeedback = make(
@@ -1694,19 +2030,55 @@
     );
     const sageNativeSave = sageForm.querySelector('input[type="submit"],button[type="submit"]');
     if (sageNativeSave) sageNativeSave.insertAdjacentElement('beforebegin', sageSubmitFeedback);
+    const recoveryKey = 'sage-mixed-draft:' + sageForm.querySelector('[name="sage_page_id"]')?.value
+      + ':' + sageForm.querySelector('[name="_wpnonce"]')?.value;
+    const recoveryBase = () => sageForm.querySelector('[name="sage_layout_base"]')?.value;
+    const recoveryRevision = () => sageForm.querySelector('[name="sage_layout_revision"]')?.value;
+    if (mixedSaveEnabled()) {
+      try {
+        const draft = JSON.parse(sessionStorage.getItem(recoveryKey) || 'null');
+        const query = new URL(window.location.href).searchParams;
+        if (draft && query.get('saved') === '1' && query.get('sage_readback') === recoveryBase()
+          && typeof draft.attempt === 'string' && query.get('sage_attempt') === draft.attempt) {
+          sessionStorage.removeItem(recoveryKey);
+        } else if (draft && Array.isArray(draft.state?.items) && Array.isArray(draft.state?.cards)) {
+          const recovery = make('div', { className: 'notice notice-warning sage-draft-recovery', role: 'status' });
+          const current = draft.base === recoveryBase() && draft.revision === recoveryRevision();
+          recovery.appendChild(make('p', {}, current
+            ? ui("Há um rascunho do último envio neste navegador. Você pode recuperá-lo sem gravar no WordPress.")
+            : ui("Há um rascunho do último envio, mas a versão salva mudou. Exporte-o para comparar; a recuperação direta foi bloqueada.")));
+          if (current) {
+            const restore = make('button', { type: 'button', className: 'button sage-recover-draft' }, 'Recuperar rascunho');
+            restore.onclick = () => {
+              try { remember(); restoreSnapshot(draft.state); draw(); sync(); recovery.remove(); }
+              catch (error) { sageSubmitFeedback.textContent = ui("Não foi possível recuperar este rascunho. Exporte-o para conferir os dados."); }
+            };
+            recovery.appendChild(restore);
+          }
+          const exportDraft = make('button', { type: 'button', className: 'button sage-export-draft' }, 'Exportar rascunho JSON');
+          exportDraft.onclick = () => {
+            const url = URL.createObjectURL(new Blob([JSON.stringify(draft.state.items, null, 2)], { type: 'application/json' }));
+            const link = make('a', { href: url, download: 'sage-rascunho-' + sageForm.querySelector('[name="sage_page_id"]').value + '.json' });
+            link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+          };
+          recovery.appendChild(exportDraft);
+          sageSubmitFeedback.insertAdjacentElement('beforebegin', recovery);
+        }
+      } catch (error) { /* A malformed local draft never changes the server layout. */ }
+    }
     sageForm.addEventListener('submit', (event) => {
       const focused = document.activeElement;
       if (focused && typeof focused.blur === 'function') focused.blur();
       sync();
       try {
-        const invalidProField = root.querySelector('.sage-pro-cta-controls input:invalid, .sage-pro-progress-controls input:invalid, .sage-pro-counter-controls input:invalid');
+        const invalidProField = root.querySelector('.sage-pro-cta-controls input:invalid, .sage-pro-progress-controls input:invalid, .sage-pro-counter-controls input:invalid, .sage-pro-countdown-controls input:invalid, .sage-pro-flipbox-controls input:invalid, .sage-pro-flipbox-controls textarea:invalid, .sage-pro-carousel-controls input:invalid, .sage-pro-carousel-controls textarea:invalid, .sage-pro-hotspot-controls input:invalid, .sage-pro-hotspot-controls textarea:invalid, .sage-pro-contact-controls input:invalid, .sage-pro-contact-controls textarea:invalid, .sage-pro-circle-controls input:invalid, .sage-pro-rating-controls input:invalid, .sage-pro-animated-controls input:invalid, .sage-pro-badge-controls input:invalid, .sage-pro-highlightbox-controls input:invalid, .sage-pro-quotecard-controls input:invalid, .sage-pro-trustseal-controls input:invalid, .sage-pro-alertstrip-controls input:invalid, .sage-pro-infocard-controls input:invalid, .sage-pro-stepbadge-controls input:invalid, .sage-pro-progressbar-controls input:invalid, .sage-pro-captiondivider-controls input:invalid, .sage-pro-trendmetric-controls input:invalid, .sage-pro-discountmeter-controls input:invalid, .sage-pro-gradient-controls input:invalid, .sage-pro-ticker-controls input:invalid, .sage-pro-floating-controls input:invalid, .sage-pro-copybutton-controls input:invalid, .sage-pro-copybutton-controls textarea:invalid, .sage-pro-featurelist-controls input:invalid, .sage-pro-featurelist-controls textarea:invalid, .sage-pro-profilecard-controls input:invalid, .sage-pro-profilecard-controls textarea:invalid, .sage-pro-statcard-controls input:invalid, .sage-pro-statcard-controls textarea:invalid, .sage-pro-datatable-controls input:invalid, .sage-pro-datatable-controls textarea:invalid, .sage-pro-searchbar-controls input:invalid, .sage-pro-whatsapp-controls input:invalid, .sage-pro-downloadbutton-controls input:invalid, .sage-pro-divider-controls input:invalid, .sage-pro-signal-controls input:invalid, .sage-pro-steps-controls input:invalid, .sage-pro-compare-controls input:invalid, .sage-pro-compare-controls textarea:invalid, .sage-pro-timeline-controls input:invalid, .sage-pro-timeline-controls textarea:invalid, .sage-pro-modal-controls input:invalid, .sage-pro-modal-controls textarea:invalid, .sage-pro-tooltip-controls input:invalid, .sage-pro-tooltip-controls textarea:invalid, .sage-pro-tooltip-controls select:invalid');
         if (invalidProField) {
           invalidProField.focus();
           throw Error(invalidProField.validationMessage);
         }
-        if (sageProDirty() && !sagePricingSaveAvailable()) throw Error('Salvamento Pro indisponível. Recarregue o editor.');
-        if (!/^[a-f0-9]{64}$/.test(sageForm.querySelector('[name="sage_layout_base"]')?.value || '')) throw Error('Versão original do layout ausente. Recarregue o editor.');
-        if (!sageLayoutValid) throw Error('Layout original inválido. Salvamento bloqueado.');
+        if (sageProDirty() && !sagePricingSaveAvailable()) throw Error(ui("Salvamento Pro indisponível. Recarregue o editor."));
+        if (!/^[a-f0-9]{64}$/.test(sageForm.querySelector('[name="sage_layout_base"]')?.value || '')) throw Error(ui("Versão original do layout ausente. Recarregue o editor."));
+        if (!sageLayoutValid) throw Error(ui("Layout original inválido. Salvamento bloqueado."));
         const parsed = JSON.parse(field.value);
         if (
           !Array.isArray(parsed) ||
@@ -1719,33 +2091,59 @@
               typeof block.type !== 'string',
           )
         )
-          throw Error('Estrutura do layout inválida.');
+          throw Error(ui("Estrutura do layout inválida."));
         if (
           field.name !== 'sage_builder_layout' ||
           sageForm.querySelector('input[name="action"]')?.value !== 'sage_builder_save'
         )
-          throw Error('Formulário de salvamento inesperado.');
+          throw Error(ui("Formulário de salvamento inesperado."));
         if (!/^[1-9]\d*$/.test(sageForm.querySelector('input[name="sage_page_id"]')?.value || ''))
-          throw Error('Identificação da página ausente.');
+          throw Error(ui("Identificação da página ausente."));
         if (!sageForm.querySelector('input[name="_wpnonce"]')?.value)
-          throw Error('Token de segurança ausente.');
+          throw Error(ui("Token de segurança ausente."));
+        if (mixedSaveEnabled()) {
+          for (const [item] of layoutEntries(items)) {
+            if (!mixedEditable(item)) continue;
+            if (!(item.type === 'pricing' ? validQueuedPricing(item) || mixedSources.has(item) : sageExtension(item)?.valid(item)))
+              throw Error('Widget Pro com campos incompletos ou inválidos (' + item.type + ').');
+          }
+          mixedField.value = JSON.stringify(mixedEnvelope());
+          mixedField.disabled = false;
+          multiProField.disabled = true;
+          operationsField.disabled = true;
+          for (const input of structuredFields.values()) input.disabled = true;
+          try {
+            mixedAttempt.value = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+            sessionStorage.setItem(recoveryKey, JSON.stringify({ attempt: mixedAttempt.value, base: recoveryBase(), revision: recoveryRevision(), state: snapshotState() }));
+          } catch (error) {
+            throw Error(ui("Não foi possível guardar o rascunho de recuperação neste navegador. Preserve ou exporte seu layout antes de tentar novamente."));
+          }
+        } else {
         const operations = pricingOperations();
+        const appendQueue = verifiedProAppendQueue();
+        const pendingIssue = pendingProAppendIssue();
+        if (pendingIssue) throw Error(pendingIssue);
+        const multiPro = !!appendQueue;
+        multiProField.disabled = !multiPro;
+        multiProField.value = multiPro ? JSON.stringify(appendQueue) : '';
         for (const [type, input] of structuredFields) {
           const commands = structuredOperations(type);
           input.disabled = true;
           input.value = '';
           if (!commands.length) continue;
+          if (multiPro) continue; // Server validates every appended Pro item in one atomic batch.
           if (!structuredReady(type) || commands.length > 150) throw Error(structuredPendingMessage);
           if (type === 'pro-gallery' && commands.some(({ item }) => item && !sageExtension(item)?.valid(item)))
-            throw Error('Adicione ao menos uma imagem válida ou exclua a Galeria de Imagens Pro vazia.');
+            throw Error(ui("Adicione ao menos uma imagem válida ou exclua a Galeria de Imagens Pro vazia."));
           input.disabled = false;
-          input.value = JSON.stringify(type === 'navmenu' ? window.SageMenuContract.envelope(commands, initialPricingLayout) : commands);
+          input.value = JSON.stringify(commands);
         }
         if (operations.some(command => command.path)
           && JSON.stringify(projectCellPricing(operations)) !== JSON.stringify(items))
-          throw Error('Operações Pro em células exigem um salvamento separado de outras alterações no layout.');
-        operationsField.disabled = operations.length === 0;
-        operationsField.value = operations.length ? JSON.stringify(operations) : '';
+          throw Error(ui("Operações Pro em células exigem um salvamento separado de outras alterações no layout."));
+        operationsField.disabled = multiPro || operations.length === 0;
+        operationsField.value = !multiPro && operations.length ? JSON.stringify(operations) : '';
+        }
         sageSubmitting = true;
         sageSubmitFeedback.textContent =
           '✓ Layout conferido (' +
@@ -1755,7 +2153,7 @@
         event.preventDefault();
         sageSubmitting = false;
         sageSubmitFeedback.textContent =
-          'Salvamento interrompido: ' + error.message + ' O layout não foi enviado.';
+          'Salvamento interrompido: ' + error.message + ui(" O layout não foi enviado.");
       }
     });
     sageForm
@@ -1952,13 +2350,24 @@
   }
   function structuredSaveAvailable(type) {
     const flag = window.SageBuilder08?.[structuredKey(type) + 'Save'];
-    return (flag === true || flag === '1') && !!sageExtension({ type })
+    return (flag === true || flag === '1') && !!sageAdapter(type)
       && /^[a-f0-9]{64}$/.test(field.closest('form')?.querySelector('[name="sage_layout_base"]')?.value || '')
       && /^(?:0|[a-f0-9]{32})$/.test(field.closest('form')?.querySelector('[name="sage_layout_revision"]')?.value || '');
   }
+  function isProDivider(item) {
+    return item?.type === 'divider' && ['label','accent'].some(key => Object.prototype.hasOwnProperty.call(item, key));
+  }
+  function sageAdapter(type) {
+    if (!(type === 'pricing' || structuredTypes.includes(type)) || !window.SageBuilderExtensions?.isSealed()) return null;
+    return window.SageBuilderExtensions.getEditor('sage-pro/' + structuredKey(type));
+  }
   function sageExtension(item) {
-    if (!(item?.type === 'pricing' || structuredTypes.includes(item?.type)) || !window.SageBuilderExtensions?.isSealed()) return null;
-    return window.SageBuilderExtensions.getEditor('sage-pro/' + structuredKey(item.type));
+    if (item?.type === 'divider' && !isProDivider(item)) return null;
+    return sageAdapter(item?.type);
+  }
+  function widgetLabel(item) {
+    if (item?.type === 'divider' && !sageExtension(item)) return 'Divisor';
+    return labels[item?.type] || 'Elemento';
   }
   function structuredCommands(type, path) {
     const token = JSON.stringify(path);
@@ -1966,10 +2375,10 @@
       const item = take(path);
       const origin = pricingOrigins.get(item);
       if (!origin) return 'Widget legado. Os dados originais foram preservados.';
-      if (origin.action === 'duplicate') return (type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter') ? 'Salve a cópia antes de editar seus campos.' : 'Salve a cópia antes de editar seus painéis.';
+      if (!mixedSaveEnabled() && origin.action === 'duplicate') return (type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter' || type === 'countdown' || type === 'flipbox' || type === 'carousel' || type === 'hotspot' || type === 'contact' || type === 'tooltip' || type === 'modal' || type === 'timeline' || type === 'compare' || type === 'circle' || type === 'rating' || type === 'animated' || type === 'badge' || type === 'highlightbox' || type === 'quotecard' || type === 'trustseal' || type === 'alertstrip' || type === 'infocard' || type === 'stepbadge' || type === 'progressbar' || type === 'captiondivider' || type === 'trendmetric' || type === 'discountmeter' || type === 'goaltracker' || type === 'ringmeter' || type === 'thermogauge' || type === 'trafficlight' || type === 'priorityflag' || type === 'deadlinebadge' || type === 'stockmeter' || type === 'satisfaction' || type === 'batterylevel' || type === 'wifisignal' || type === 'heartscore' || type === 'qualityscale' || type === 'riskscale' || type === 'occupancy' || type === 'moodscale' || type === 'speedometer' || type === 'medalrank' || type === 'servicestatus' || type === 'projectstatus' || type === 'deliverystatus' || type === 'paymentstatus' || type === 'approvalstatus' || type === 'verificationstatus' || type === 'slastatus' || type === 'connectionstatus' || type === 'backupstatus' || type === 'maintenancestatus' || type === 'publicationstatus' || type === 'syncstatus' || type === 'auditstatus' || type === 'deploymentstatus' || type === 'homologationstatus' || type === 'reviewstatus' || type === 'enrollmentstatus' || type === 'supportstatus' || type === 'npsscore' || type === 'safetyindex' || type === 'reliability' || type === 'gradient' || type === 'ticker' || type === 'floating' || type === 'copybutton' || type === 'featurelist' || type === 'profilecard' || type === 'statcard' || type === 'datatable' || type === 'searchbar' || type === 'whatsapp' || type === 'downloadbutton' || type === 'divider' || type === 'signal' || type === 'steps') ? 'Salve a cópia antes de editar seus campos.' : 'Salve a cópia antes de editar seus painéis.';
       if (!structuredReady(type, path.slice(0, -1))) return structuredPendingMessage;
       if (origin.action === 'original' && structuredOperations(type).length >= 150
-        && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))) return 'Limite de operações atingido.';
+        && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))) return ui("Limite de operações atingido.");
       return '';
     };
     return {
@@ -1981,12 +2390,12 @@
         if (JSON.stringify(selectedExtensionPath) !== token) return { ok: false, reason: 'Selecione o widget novamente.' };
         const blocked = reason();
         if (blocked) return { ok: false, reason: blocked };
-        const flat = type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter';
+        const flat = type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter' || type === 'countdown' || type === 'flipbox' || type === 'carousel' || type === 'hotspot' || type === 'contact' || type === 'tooltip' || type === 'modal' || type === 'timeline' || type === 'compare' || type === 'circle' || type === 'rating' || type === 'animated' || type === 'badge' || type === 'highlightbox' || type === 'quotecard' || type === 'trustseal' || type === 'alertstrip' || type === 'infocard' || type === 'stepbadge' || type === 'progressbar' || type === 'captiondivider' || type === 'trendmetric' || type === 'discountmeter' || type === 'goaltracker' || type === 'ringmeter' || type === 'thermogauge' || type === 'trafficlight' || type === 'priorityflag' || type === 'deadlinebadge' || type === 'stockmeter' || type === 'satisfaction' || type === 'batterylevel' || type === 'wifisignal' || type === 'heartscore' || type === 'qualityscale' || type === 'riskscale' || type === 'occupancy' || type === 'moodscale' || type === 'speedometer' || type === 'medalrank' || type === 'servicestatus' || type === 'projectstatus' || type === 'deliverystatus' || type === 'paymentstatus' || type === 'approvalstatus' || type === 'verificationstatus' || type === 'slastatus' || type === 'connectionstatus' || type === 'backupstatus' || type === 'maintenancestatus' || type === 'publicationstatus' || type === 'syncstatus' || type === 'auditstatus' || type === 'deploymentstatus' || type === 'homologationstatus' || type === 'reviewstatus' || type === 'enrollmentstatus' || type === 'supportstatus' || type === 'npsscore' || type === 'safetyindex' || type === 'reliability' || type === 'gradient' || type === 'ticker' || type === 'floating' || type === 'copybutton' || type === 'featurelist' || type === 'profilecard' || type === 'statcard' || type === 'datatable' || type === 'searchbar' || type === 'whatsapp' || type === 'downloadbutton' || type === 'divider' || type === 'signal' || type === 'steps';
         const wholeItem = type === 'navmenu' || type === 'pro-gallery';
         const next = wholeItem ? clone(value) : flat ? { ...item, ...value } : { ...item, items: value };
         if (!sageExtension(item)?.valid(next)) return {
           ok: false,
-          reason: type === 'counter' ? 'Confira os textos, os números com até duas casas decimais e a duração de 0 a 10000 ms.' : type === 'progress' ? 'Confira o rótulo e informe um número inteiro de 0 a 100.'
+          reason: type === 'steps' ? 'Confira o rótulo, as etapas, a largura e a cor.' : type === 'signal' ? 'Confira o rótulo, o nível, a largura e a cor.' : type === 'divider' ? 'Confira o texto, a espessura, a largura e a cor.' : type === 'quotecard' || type === 'trustseal' || type === 'alertstrip' || type === 'infocard' || type === 'stepbadge' || type === 'progressbar' || type === 'captiondivider' || type === 'trendmetric' || type === 'discountmeter' || type === 'goaltracker' || type === 'ringmeter' || type === 'thermogauge' || type === 'trafficlight' || type === 'priorityflag' || type === 'deadlinebadge' || type === 'stockmeter' || type === 'satisfaction' || type === 'batterylevel' || type === 'wifisignal' || type === 'heartscore' || type === 'qualityscale' || type === 'riskscale' || type === 'occupancy' || type === 'moodscale' || type === 'speedometer' || type === 'medalrank' || type === 'servicestatus' || type === 'projectstatus' || type === 'deliverystatus' || type === 'paymentstatus' || type === 'approvalstatus' || type === 'verificationstatus' || type === 'slastatus' || type === 'connectionstatus' || type === 'backupstatus' || type === 'maintenancestatus' || type === 'publicationstatus' || type === 'syncstatus' || type === 'auditstatus' || type === 'deploymentstatus' || type === 'homologationstatus' || type === 'reviewstatus' || type === 'enrollmentstatus' || type === 'supportstatus' || type === 'npsscore' || type === 'safetyindex' || type === 'reliability' || type === 'gradient' || type === 'ticker' || type === 'floating' || type === 'copybutton' || type === 'featurelist' || type === 'profilecard' || type === 'statcard' || type === 'datatable' || type === 'searchbar' || type === 'whatsapp' || type === 'downloadbutton' ? 'Confira a citação, o arredondamento, o tamanho e a cor.' : type === 'highlightbox' ? 'Confira a mensagem, o arredondamento, o tamanho e a cor.' : type === 'badge' ? 'Confira o texto, o arredondamento, o tamanho e a cor.' : type === 'animated' ? 'Confira o texto, a velocidade, o tamanho e a cor.' : type === 'rating' ? 'Confira o rótulo, a nota, a largura e a cor.' : type === 'circle' ? 'Confira o rótulo, percentual, tamanho e a cor.' : type === 'compare' ? 'Confira o título, os textos antes/depois e a cor.' : type === 'timeline' ? 'Confira a data, o título, a descrição e a cor do Marco.' : type === 'modal' ? 'Confira os textos e a cor do Popup.' : type === 'tooltip' ? 'Confira os textos, a posição e a cor da Dica Interativa.' : type === 'contact' ? 'Confira os textos e a cor do Formulário.' : type === 'hotspot' ? 'Confira a imagem e os pontos interativos.' : type === 'carousel' ? 'Confira os slides e as opções do Carrossel.' : type === 'flipbox' ? 'Confira os textos e a cor do Flip Box.' : type === 'countdown' ? 'Confira os textos, a cor e o prazo em UTC.' : type === 'counter' ? 'Confira os textos, os números com até duas casas decimais e a duração de 0 a 10000 ms.' : type === 'progress' ? 'Confira o rótulo e informe um número inteiro de 0 a 100.'
             : type === 'notice' ? 'Campo inválido. Confira o tamanho do texto e o tom.'
             : type === 'testimonial' ? 'Campo inválido. Confira o tamanho do texto ou a avaliação de 0 a 5.'
             : type === 'cta' ? 'Campo inválido. Confira os limites e use uma URL segura.' : 'Painel inválido. Confira o título e os limites de texto.'
@@ -2074,7 +2483,7 @@
     const editBlockReason = () => {
       const item = take(path);
       const origin = pricingOrigins.get(item);
-      if (hasStructuredOperations()) return structuredPendingMessage;
+      if (!mixedSaveEnabled() && hasStructuredOperations()) return structuredPendingMessage;
       if (path.length !== 3 || !origin?.path || !sagePricingSaveAvailable()) return '';
       if (!cellPricingReady(path.slice(0, 2))) return 'Salve ou desfaça as alterações pendentes para editar esta Tabela de Preços.';
       if (origin.action === 'original' && JSON.stringify(item) === JSON.stringify(itemAtPath(initialPricingLayout, origin.path))
@@ -2153,6 +2562,147 @@
       });
       if (!n.children.length)
         n.appendChild(make('p', {}, 'Selecione imagens na biblioteca do WordPress.'));
+    } else if (b.type === 'codesnippet') {
+      n = make('section', { className: 'sage-free-code-snippet' });
+      const lang = String(b.snippetLanguage || 'Texto').slice(0, 40);
+      const title = String(b.snippetTitle || '').slice(0, 120);
+      const header = make('div', { className: 'sage-free-code-header' });
+      header.appendChild(make('strong', {}, title || 'Código'));
+      header.appendChild(make('span', {}, lang));
+      n.appendChild(header);
+      const pre = make('pre', {});
+      pre.appendChild(make('code', {}, String(b.snippetContent || '').slice(0, 10000)));
+      n.appendChild(pre);
+    } else if (b.type === 'filedownload') {
+      n = make('article', { className: 'sage-free-file-download' });
+      if (b.downloadTitle) n.appendChild(make('h3', {}, String(b.downloadTitle).slice(0, 140)));
+      if (b.downloadDescription) n.appendChild(make('p', {}, String(b.downloadDescription).slice(0, 500)));
+      if (/^https?:\/\//i.test(String(b.downloadUrl || '').trim())) {
+        n.appendChild(make('a', { className: 'sage-free-file-download-link', href: String(b.downloadUrl).trim(), target: '_blank', rel: 'noopener noreferrer' }, String(b.downloadLabel || 'Baixar arquivo').slice(0, 90)));
+      } else n.appendChild(make('span', { className: 'sage-free-file-download-missing' }, 'Adicione a URL do arquivo.'));
+    } else if (b.type === 'simplesteps') {
+      n = make('section', { className: 'sage-free-simple-steps' });
+      if (b.stepsTitle) n.appendChild(make('h3', {}, String(b.stepsTitle).slice(0, 140)));
+      const steps = make('ol', {});
+      String(b.stepsItems || '').split(/\r?\n/).slice(0, 8).forEach((line) => {
+        const [title, ...description] = line.split('|');
+        if (!title || !title.trim()) return;
+        const li = make('li', {});
+        li.appendChild(make('strong', {}, title.trim().slice(0, 130)));
+        if (description.length) li.appendChild(make('p', {}, description.join('|').trim().slice(0, 400)));
+        steps.appendChild(li);
+      });
+      n.appendChild(steps);
+    } else if (b.type === 'teamprofile') {
+      n = make('article', { className: 'sage-free-team-profile' });
+      const pic = String(b.teamPhoto || '').trim();
+      if (/^https?:\/\//i.test(pic)) {
+        const photo = make('img', { src: pic, alt: String(b.teamName || 'Foto de perfil'), loading: 'lazy', className: 'sage-free-team-photo' });
+        n.appendChild(photo);
+      }
+      const body = make('div', { className: 'sage-free-team-content' });
+      body.appendChild(make('h3', {}, String(b.teamName || 'Nome da pessoa').slice(0, 120)));
+      if (b.teamRole) body.appendChild(make('p', { className: 'sage-free-team-role' }, String(b.teamRole).slice(0, 120)));
+      if (b.teamBio) body.appendChild(make('p', {}, String(b.teamBio).slice(0, 700)));
+      if (/^https?:\/\//i.test(String(b.teamLink || '').trim())) body.appendChild(make('a', { href: String(b.teamLink).trim(), target: '_blank', rel: 'noopener noreferrer' }, 'Ver perfil'));
+      n.appendChild(body);
+    } else if (b.type === 'noticebox') {
+      const severity = ['info', 'success', 'warning', 'error'].includes(b.noticeKind) ? b.noticeKind : 'info';
+      n = make('aside', { className: 'sage-free-noticebox sage-free-notice-' + severity, role: severity === 'error' ? 'alert' : 'note' });
+      if (b.noticeTitle) n.appendChild(make('strong', { className: 'sage-free-notice-title' }, String(b.noticeTitle).slice(0, 150)));
+      n.appendChild(make('p', {}, String(b.noticeMessage || 'Escreva seu aviso aqui.').slice(0, 1500)));
+    } else if (b.type === 'simplefaq') {
+      n = make('section', { className: 'sage-free-simple-faq' });
+      if (b.faqTitle) n.appendChild(make('h3', {}, String(b.faqTitle).slice(0, 140)));
+      String(b.faqEntries || '').split(/\r?\n/).slice(0, 12).forEach((line) => {
+        const sep = line.indexOf('|');
+        if (sep < 0) return;
+        const q = line.slice(0, sep).trim().slice(0, 200);
+        const a = line.slice(sep + 1).trim().slice(0, 800);
+        if (!q || !a) return;
+        const details = make('details', { className: 'sage-free-faq-entry' });
+        details.appendChild(make('summary', {}, q));
+        details.appendChild(make('p', {}, a));
+        n.appendChild(details);
+      });
+      if (!n.querySelector('details')) n.appendChild(make('p', {}, 'Adicione perguntas no painel de conteúdo.'));
+    } else if (b.type === 'sectionindex') {
+      n = make('nav', { className: 'sage-free-section-index', 'aria-label': String(b.indexTitle || 'Índice da página').slice(0, 140) });
+      if (b.indexTitle) n.appendChild(make('h3', {}, String(b.indexTitle).slice(0, 140)));
+      const ol = make('ol', {});
+      String(b.indexLinks || '').split(/\r?\n/).slice(0, 20).forEach((line) => {
+        const sep = line.indexOf('|');
+        if (sep === -1) return;
+        const name = line.slice(0, sep).trim().slice(0, 100);
+        const anchor = line.slice(sep + 1).trim().replace(/^#/, '');
+        if (!name || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(anchor)) return;
+        const li = make('li', {});
+        li.appendChild(make('a', { href: '#' + anchor }, name));
+        ol.appendChild(li);
+      });
+      if (!ol.children.length) ol.appendChild(make('li', {}, 'Adicione links no formato: Seção | #secao'));
+      n.appendChild(ol);
+    } else if (b.type === 'printpage') {
+      const align = ['left', 'center', 'right'].includes(b.printAlign) ? b.printAlign : 'center';
+      n = make('div', { className: 'sage-free-print-page sage-free-print-page-' + align });
+      n.appendChild(make('button', { type: 'button', className: 'sage-free-print-page-button' }, '🖨 ' + String(b.printLabel || 'Imprimir página').slice(0, 80)));
+    } else if (b.type === 'eventcard') {
+      n = make('section', { className: 'sage-free-event-card' });
+      if (b.eventTitle) n.appendChild(make('h3', {}, String(b.eventTitle)));
+      [['Data', b.eventDate], ['Local', b.eventPlace]].forEach(([label, value]) => {
+        if (!String(value || '').trim()) return;
+        const line = make('p', {});
+        line.appendChild(make('strong', {}, label + ': '));
+        line.appendChild(document.createTextNode(String(value)));
+        n.appendChild(line);
+      });
+      if (b.eventDetails) n.appendChild(make('p', { className: 'sage-free-event-details' }, String(b.eventDetails)));
+    } else if (b.type === 'sectionanchor') {
+      const anchorId = String(b.anchorId || 'minha-secao').toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64) || 'minha-secao';
+      n = make('div', { className: 'sage-free-anchor-editor', id: anchorId }, '⚓ Âncora: #' + anchorId);
+    } else if (b.type === 'backtotop') {
+      const align = ['left', 'center', 'right'].includes(b.topAlign) ? b.topAlign : 'right';
+      const variant = ['solid', 'outline'].includes(b.topVariant) ? b.topVariant : 'solid';
+      n = make('div', { className: 'sage-free-back-to-top sage-free-back-to-top-' + align });
+      const link = make('a', { className: 'sage-free-back-to-top-link sage-free-back-to-top-' + variant, href: '#top' }, '↑ ' + String(b.topLabel || 'Voltar ao topo').slice(0, 80));
+      n.appendChild(link);
+    } else if (b.type === 'contactcard') {
+      n = make('section', { className: 'sage-free-contact-card' });
+      if (b.contactName) n.appendChild(make('h3', {}, String(b.contactName)));
+      [['Telefone', b.contactPhone], ['E-mail', b.contactEmail], ['Endereço', b.contactAddress]].forEach(([label, value]) => {
+        if (!String(value || '').trim()) return;
+        const line = make('p', {});
+        line.appendChild(make('strong', {}, label + ': '));
+        line.appendChild(document.createTextNode(String(value)));
+        n.appendChild(line);
+      });
+      if (!n.children.length) n.appendChild(make('p', {}, 'Configure os dados de contato.'));
+    } else if (b.type === 'businesshours') {
+      n = make('section', { className: 'sage-free-business-hours' });
+      if (String(b.hoursTitle || '').trim()) n.appendChild(make('h3', {}, String(b.hoursTitle)));
+      const list = make('dl', { className: 'sage-free-business-hours-list' });
+      String(b.hoursRows || '').split(/\r?\n/).slice(0,14).forEach((line) => {
+        const ix = line.indexOf('|');
+        if (ix < 0) return;
+        const name = line.slice(0,ix).trim();
+        const hours = line.slice(ix+1).trim();
+        if (!name || !hours) return;
+        const row = make('div', { className: 'sage-free-business-hours-row' });
+        row.appendChild(make('dt', {}, name));
+        row.appendChild(make('dd', {}, hours));
+        list.appendChild(row);
+      });
+      n.appendChild(list);
+      if (b.hoursNote) n.appendChild(make('p', { className: 'sage-free-business-hours-note' }, String(b.hoursNote)));
+    } else if (b.type === 'locationmap') {
+      n = make('div', { className: 'sage-free-map-editor' });
+      const address = String(b.mapAddress || '').trim();
+      if (address) {
+        n.appendChild(make('strong', {}, String(b.mapTitle || 'Mapa de localização')));
+        n.appendChild(make('p', {}, address));
+        n.appendChild(make('small', {}, 'O mapa interativo aparece na página publicada.'));
+        n.style.minHeight = Math.max(100, Math.min(300, Number(b.mapHeight) || 360) / 2) + 'px';
+      } else n.appendChild(make('p', {}, 'Informe um endereço nas configurações do mapa.'));
     } else if (b.type === 'sitelogo') {
       const alignment = ['left', 'center', 'right'].includes(b.logoAlign) ? b.logoAlign : 'left';
       n = make('div', { className: 'sage-free-site-logo sage-free-site-logo-' + alignment });
@@ -2693,10 +3243,10 @@
         if (device === 'mobile' && b.mobileStack === false) n.classList.add('sage-keep-mobile');
         if (topIndex >= 0) bindDrop(c, [topIndex, ci, col.length]);
         const cellLabel = (b.type === 'grid' ? 'Célula ' : 'Coluna ') + (ci + 1);
-        c.appendChild(make('small', {}, cellLabel));
+        c.appendChild(make('small', { 'data-sage-i18n-ui': 'cell-label' }, cellLabel));
         if (topIndex >= 0 && (sagePricingSaveAvailable() || structuredTypes.some(structuredSaveAvailable))) {
           const cellPath = [topIndex, ci];
-          const target = make('button', { type: 'button', className: 'button button-small',
+          const target = make('button', { type: 'button', className: 'button button-small', 'data-sage-i18n-ui': 'cell-insert',
             'aria-pressed': String(JSON.stringify(pricingCell) === JSON.stringify(cellPath)) },
           'Inserir Pro em ' + cellLabel);
           target.onclick = event => {
@@ -2733,7 +3283,7 @@
         col.forEach((child) => {
           let wrap = make('div', {
             className: 'sage-inner-preview' + (emptyMedia(child) ? ' sage-grid-empty-media' : ''),
-            draggable: SAGE_FREE_WIDGET_TYPES.has(child.type) ? 'true' : 'false',
+            draggable: canMoveItem(child) ? 'true' : 'false',
             title: SAGE_FREE_WIDGET_TYPES.has(child.type)
               ? 'Arraste para reordenar ou mover para outra coluna'
               : 'Widget legado Pro protegido',
@@ -2826,8 +3376,8 @@
                     const origin = pricingOrigins.get(child);
                     if (!cellPricingReady([topIndex, ci], true)) return;
                     if ((action === 'Duplicar' || origin.action === 'original') && pricingOperationLimit()) return;
-                    if (action === 'Duplicar' && col.length >= 25) return alert('Limite de 25 elementos por célula atingido.');
-                    if (action === 'Excluir' && !confirm('Excluir esta Tabela de Preços?')) return;
+                    if (action === 'Duplicar' && col.length >= 25) return alert(ui("Limite de 25 elementos por célula atingido."));
+                    if (action === 'Excluir' && !confirm(ui("Excluir esta Tabela de Preços?"))) return;
                     remember();
                     const index = col.indexOf(child);
                     if (action === 'Duplicar') {
@@ -2858,7 +3408,7 @@
               });
             }
             wrap.addEventListener('dragstart', (e) => {
-              if (!SAGE_FREE_WIDGET_TYPES.has(child.type)) {
+              if (!canMoveItem(child)) {
                 e.preventDefault();
                 return;
               }
@@ -3352,7 +3902,7 @@
   }
 
   async function templatesRequest(task, extra = {}) {
-    if (!window.SageBuilder08) throw Error('Serviço indisponível');
+    if (!window.SageBuilder08) throw Error(ui("Serviço indisponível"));
     let f = new FormData();
     f.append('action', 'sage_builder_templates');
     f.append('nonce', SageBuilder08.nonce);
@@ -3365,7 +3915,7 @@
     });
     let data = await r.json();
     if (!r.ok || !data.success)
-      throw Error(typeof data.data === 'string' ? data.data : 'Não foi possível concluir');
+      throw Error(typeof data.data === 'string' ? data.data : ui("Não foi possível concluir"));
     return data.data;
   }
   async function savePersonalTemplate() {
@@ -3396,7 +3946,7 @@
       dialog.appendChild(heading);
       let close = make('button', { type: 'button', className: 'button' }, 'Fechar');
       close.onclick = () => overlay.remove();
-      if (!entries.length) dialog.appendChild(make('p', {}, 'Você ainda não salvou modelos.'));
+      if (!entries.length) dialog.appendChild(make('p', {}, ui("Você ainda não salvou modelos.")));
       entries.forEach(([id, t]) => {
         let row = make('div', { className: 'sage-template-row' }),
           info = make('div');
@@ -3457,21 +4007,21 @@
       String(selected >= 0 ? selected + 1 : 1),
     );
     if (startRaw === null) return;
-    if (!/^[0-9]+$/.test(startRaw.trim())) return alert('Digite um número inteiro válido.');
+    if (!/^[0-9]+$/.test(startRaw.trim())) return alert(ui("Digite um número inteiro válido."));
     const start = Number(startRaw) - 1;
-    if (start < 0 || start >= items.length) return alert('O primeiro elemento não existe.');
+    if (start < 0 || start >= items.length) return alert(ui("O primeiro elemento não existe."));
     const endRaw = window.prompt(
       'Número do ÚLTIMO elemento do trecho (de ' + (start + 1) + ' até ' + items.length + ').',
       String(start + 1),
     );
     if (endRaw === null) return;
-    if (!/^[0-9]+$/.test(endRaw.trim())) return alert('Digite um número inteiro válido.');
+    if (!/^[0-9]+$/.test(endRaw.trim())) return alert(ui("Digite um número inteiro válido."));
     const end = Number(endRaw) - 1;
     if (end < start || end >= items.length)
-      return alert('O último elemento deve ser igual ou posterior ao primeiro.');
+      return alert(ui("O último elemento deve ser igual ou posterior ao primeiro."));
     const count = end - start + 1;
-    if (items.slice(start, end + 1).some(item => protectsPro(item)))
-      return alert('Duplique os widgets Pro pelo cartão para preservar seus dados.');
+    if (!mixedSaveEnabled() && items.slice(start, end + 1).some(item => protectsPro(item)))
+      return alert(ui("Duplique os widgets Pro pelo cartão para preservar seus dados."));
     if (items.length + count > 150) return alert('O limite de 150 elementos seria ultrapassado.');
     if (
       !window.confirm(
@@ -3508,17 +4058,17 @@
     sync();
     root.replaceChildren();
     const bar = make('div', { className: 'sage-toolbar' });
-    const addItem = (type) => {
-      if (structuredTypes.includes(type)) return structuredAction(type, 'insert', pricingCell || []);
+    const addItem = (type, provider = 'pro') => {
+      if (structuredTypes.includes(type) && !(type === 'divider' && provider === 'free')) return structuredAction(type, 'insert', pricingCell || []);
       if (type === 'pricing') {
-        if (hasStructuredOperations()) return alert(structuredPendingMessage);
-        const adapter = sageExtension({ type });
+        if (!mixedSaveEnabled() && hasStructuredOperations() && !pendingProAppendQueue()) return alert(structuredPendingMessage);
+        const adapter = sageAdapter(type);
         if (!adapter || !sagePricingSaveAvailable() || pricingOperationLimit()) return;
         if (pricingCell) {
           if (!cellPricingReady(pricingCell, true)) return;
           const [container, cell] = pricingCell;
           const children = items[container].columns[cell];
-          if (children.length >= 25) return alert('Limite de 25 elementos por célula atingido.');
+          if (children.length >= 25) return alert(ui("Limite de 25 elementos por célula atingido."));
           remember();
           const item = { type, ...adapter.read({}) };
           pricingOrigins.set(item, { action: 'insert', path: pricingCell.slice() });
@@ -3560,10 +4110,24 @@
           'blockquote',
           'breadcrumbs',
           'sitelogo',
+          'locationmap',
+          'businesshours',
+          'contactcard',
+          'backtotop',
+          'sectionanchor',
+          'eventcard',
+          'printpage',
+          'sectionindex',
+          'simplefaq',
+          'noticebox',
+          'teamprofile',
+          'simplesteps',
+          'filedownload',
+          'codesnippet',
           'sidebar_drawer',
         ].includes(type)
       ) {
-        alert('Este elemento está reservado para outra edição do Sage Page Builder.');
+        alert(ui("Este elemento está reservado para outra edição do Sage Page Builder."));
         return;
       }
       remember();
@@ -3593,6 +4157,20 @@
         ...(type === 'divider'
           ? { dividerThickness: 2, dividerWidth: 100, dividerColor: '#ccd8e5' }
           : {}),
+        ...(type === 'codesnippet' ? { snippetTitle: 'Exemplo de código', snippetLanguage: 'HTML', snippetContent: '<p>Olá, mundo!</p>' } : {}),
+        ...(type === 'filedownload' ? { downloadTitle: 'Material para download', downloadDescription: 'Arquivo disponível para consulta.', downloadLabel: 'Baixar arquivo', downloadUrl: '' } : {}),
+        ...(type === 'simplesteps' ? { stepsTitle: 'Como funciona', stepsItems: 'Primeiro passo | Descreva esta etapa.\nSegundo passo | Explique a próxima etapa.\nTerceiro passo | Finalize o processo.' } : {}),
+        ...(type === 'teamprofile' ? { teamName: 'Nome da pessoa', teamRole: 'Cargo ou especialidade', teamBio: 'Breve apresentação profissional.', teamPhoto: '', teamLink: '' } : {}),
+        ...(type === 'noticebox' ? { noticeTitle: 'Informação importante', noticeMessage: 'Escreva seu aviso aqui.', noticeKind: 'info' } : {}),
+        ...(type === 'simplefaq' ? { faqTitle: 'Perguntas frequentes', faqEntries: 'Como funciona? | Adicione aqui sua resposta.\nComo entrar em contato? | Use a página de contato.' } : {}),
+        ...(type === 'sectionindex' ? { indexTitle: 'Nesta página', indexLinks: 'Introdução | #introducao\nContato | #contato' } : {}),
+        ...(type === 'printpage' ? { printLabel: 'Imprimir página', printAlign: 'center' } : {}),
+        ...(type === 'eventcard' ? { eventTitle: 'Novo evento', eventDate: '', eventPlace: '', eventDetails: '' } : {}),
+        ...(type === 'sectionanchor' ? { anchorId: 'minha-secao' } : {}),
+        ...(type === 'backtotop' ? { topLabel: 'Voltar ao topo', topAlign: 'right', topVariant: 'solid' } : {}),
+        ...(type === 'contactcard' ? { contactName: 'Entre em contato', contactPhone: '', contactEmail: '', contactAddress: '' } : {}),
+        ...(type === 'businesshours' ? { hoursTitle: 'Horário de funcionamento', hoursRows: 'Segunda a sexta | 09:00–18:00\nSábado | 09:00–13:00\nDomingo | Fechado', hoursNote: '' } : {}),
+        ...(type === 'locationmap' ? { mapAddress: '', mapHeight: 360, mapTitle: 'Mapa de localização' } : {}),
         ...(type === 'sitelogo' ? { logoWidth: 180, logoAlign: 'left', logoLinkHome: true } : {}),
         ...(type === 'breadcrumbs' ? {
           crumbShowHome: true, crumbShowCurrent: true, crumbHomeLabel: '', crumbSeparator: 'chevron'
@@ -3697,7 +4275,7 @@
     let devices = make('div', {
       className: 'sage-devices',
       role: 'group',
-      'aria-label': 'Prévia responsiva',
+      'aria-label': ui("Prévia responsiva"),
     });
     [
       ['desktop', 'Computador', '▣'],
@@ -3728,10 +4306,10 @@
       {
         type: 'button',
         className: 'button sage-quick-preview-trigger',
-        'aria-label': 'Prévia rápida sem salvar',
+        'aria-label': ui("Prévia rápida sem salvar"),
         title: 'Visualizar o layout atual sem salvar',
       },
-      '◉ Prévia rápida (sem salvar)',
+      ui("◉ Prévia rápida (sem salvar)"),
     );
     quickPreviewButton.onclick = () => {
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : quickPreviewButton;
@@ -3739,7 +4317,7 @@
         className: 'sage-quick-preview-overlay',
         role: 'dialog',
         'aria-modal': 'true',
-        'aria-label': 'Prévia rápida sem salvar',
+        'aria-label': ui("Prévia rápida sem salvar"),
         tabindex: '-1',
       });
       const shell = make('div', { className: 'sage-quick-preview-shell' });
@@ -3747,11 +4325,11 @@
       const hint = make(
         'span',
         {},
-        'PRÉVIA RÁPIDA DO SAGE — NÃO É A PÁGINA PUBLICADA · alterações não salvas incluídas',
+        ui("PRÉVIA RÁPIDA DO SAGE — NÃO É A PÁGINA PUBLICADA · alterações não salvas incluídas"),
       );
       const close = make(
         'button',
-        { type: 'button', className: 'button button-primary', 'aria-label': 'Fechar prévia' },
+        { type: 'button', className: 'button button-primary', 'aria-label': ui("Fechar prévia") },
         '✕ Fechar',
       );
       const background = new Map();
@@ -3819,7 +4397,7 @@
       const stage = make('div', {
         className: 'sage-quick-preview-stage',
         role: 'region',
-        'aria-label': 'Conteúdo da prévia',
+        'aria-label': ui("Conteúdo da prévia"),
         tabindex: '0',
         'data-sage-device': device,
       });
@@ -3827,7 +4405,7 @@
       const notice = make(
         'p',
         { className: 'sage-quick-preview-safety-note', role: 'note' },
-        'Visualização interna do Sage. Nenhum bloco será salvo ou publicado nesta janela.',
+        ui("Visualização interna do Sage. Nenhum bloco será salvo ou publicado nesta janela."),
       );
       page.appendChild(notice);
       // Reuse the already rendered block previews, without controls or drag markers.
@@ -3860,7 +4438,7 @@
     if (pricingCell) {
       const [container, cell] = pricingCell;
       heading.appendChild(make('p', {}, 'Destino Pro: bloco ' + (container + 1) + ', célula ' + (cell + 1)));
-      const clearTarget = make('button', { type: 'button', className: 'button button-small' }, 'Inserir Pro no nível principal');
+      const clearTarget = make('button', { type: 'button', className: 'button button-small' }, ui("Inserir Pro no nível principal"));
       clearTarget.onclick = () => { pricingCell = null; draw(); };
       heading.appendChild(clearTarget);
     }
@@ -3893,12 +4471,19 @@
     palette.appendChild(searchWrap);
     let categories = [
       ['Estrutura', ['columns', 'grid', 'spacer', 'divider', 'sidebar_drawer']],
-      ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons', 'starrating', 'imagecompare', 'simpletable', 'blockquote', 'breadcrumbs', 'sitelogo']],
-      ['Mídia', ['gallery', 'video', 'audio']],
+      ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons', 'starrating', 'imagecompare', 'simpletable', 'blockquote', 'breadcrumbs', 'sitelogo', 'businesshours', 'contactcard', 'backtotop', 'sectionanchor', 'eventcard', 'printpage', 'sectionindex', 'simplefaq', 'noticebox', 'teamprofile', 'simplesteps', 'filedownload', 'codesnippet']],
+      ['Mídia', ['gallery', 'video', 'audio', 'locationmap']],
     ];
     const proWidgets = [];
-    if (sagePricingSaveAvailable()) proWidgets.push('pricing');
-    proWidgets.push(...structuredTypes.filter(structuredSaveAvailable));
+    const catalogAvailable = type => {
+      const entry = window.SageBuilderResourceManifest?.[type];
+      const flag = window.SageBuilder08?.[structuredKey(type) + 'Save'];
+      return entry && (flag === true || flag === '1')
+        && /^[a-f0-9]{64}$/.test(field.closest('form')?.querySelector('[name="sage_layout_base"]')?.value || '')
+        && /^(?:0|[a-f0-9]{32})$/.test(field.closest('form')?.querySelector('[name="sage_layout_revision"]')?.value || '');
+    };
+    if (sagePricingSaveAvailable() || catalogAvailable('pricing')) proWidgets.push('pricing');
+    proWidgets.push(...structuredTypes.filter(type => structuredSaveAvailable(type) || catalogAvailable(type)));
     if (proWidgets.length) categories.push(['Pro', proWidgets]);
     let paletteGroups = make('div', { className: 'sage-palette-groups' });
     palette.appendChild(
@@ -3909,7 +4494,7 @@
           String(
             (typeof SageBuilder08 !== 'undefined' && SageBuilder08.version) || '0.1.5-alpha',
           ).replace(/-alpha$/, '') +
-          ' · 21 widgets Free (incluindo Sidebar) · recursos avançados no Pro',
+          ' · 35 widgets Free (incluindo Sidebar) · recursos avançados no Pro',
       ),
     );
     let iconMap = {
@@ -3927,6 +4512,20 @@
       blockquote: '❝',
       breadcrumbs: '›',
       sitelogo: '▧',
+      locationmap: '⌖',
+      businesshours: '◷',
+      contactcard: '☎',
+      backtotop: '↑',
+      sectionanchor: '⚓',
+      eventcard: '▣',
+      printpage: '🖨',
+      sectionindex: '☷',
+      simplefaq: '?',
+      noticebox: '!',
+      teamprofile: '👤',
+      simplesteps: '1.',
+      filedownload: '↓',
+      codesnippet: '</>',
       heading: 'H',
       text: '≡',
       button: '▣',
@@ -3941,11 +4540,14 @@
       let tiles = make('div', { className: 'sage-palette-grid' });
       types.forEach((type) => {
         if (!labels[type]) return;
+        const provider = category === 'Pro' ? 'pro' : 'free';
+        const paletteLabel = type === 'divider' && provider === 'free' ? 'Divisor' : labels[type];
         let btn = make('button', {
           type: 'button',
           className: 'sage-palette-tile',
           'data-sage-type': type,
-          'data-search': (labels[type] + ' ' + category).toLowerCase(),
+          'data-sage-provider': provider,
+          'data-search': (paletteLabel + ' ' + category).toLowerCase(),
         });
         btn.appendChild(
           make(
@@ -3954,8 +4556,16 @@
             iconMap[type] || '+',
           ),
         );
-        btn.appendChild(make('span', {}, labels[type]));
-        btn.onclick = () => addItem(type);
+        btn.appendChild(make('span', {}, paletteLabel));
+        btn.onclick = async () => {
+          if (btn.disabled) return;
+          btn.disabled = true; btn.setAttribute('aria-busy','true');
+          try {
+            if (provider === 'pro') await window.SageBuilderResources?.ensure(type);
+            addItem(type, provider);
+          } catch(error) { alert(error.message); }
+          finally { btn.disabled=false; btn.removeAttribute('aria-busy'); }
+        };
         tiles.appendChild(btn);
       });
       group.appendChild(tiles);
@@ -3987,6 +4597,20 @@
       blockquote: 'citacao frase autor fonte quote blockquote',
       breadcrumbs: 'breadcrumbs trilha navegacao caminho paginas hierarchy',
       sitelogo: 'logo logotipo marca identidade site branding',
+      locationmap: 'mapa localizacao endereco map location google maps',
+      businesshours: 'horario funcionamento atendimento abertura fechamento schedule business hours',
+      contactcard: 'contato telefone email endereco cartao contact card',
+      backtotop: 'voltar ao topo voltar para cima scroll up top botao navegacao',
+      sectionanchor: 'ancora anchor marcador secao navegação link interno',
+      eventcard: 'evento data local programacao agenda event card',
+      printpage: 'imprimir impressora pagina print imprimir pagina',
+      sectionindex: 'indice navegacao sumario ancora secao links internos',
+      simplefaq: 'perguntas frequentes faq respostas duvidas',
+      noticebox: 'aviso informativo alerta mensagem importante notificacao',
+      teamprofile: 'perfil equipe pessoa profissional cargo foto biografia',
+      simplesteps: 'passo a passo etapas processo instrucoes como funciona',
+      filedownload: 'arquivo download pdf documento baixar material',
+      codesnippet: 'código exemplo snippet html css javascript preformatado',
       video: 'video',
       audio: 'audio',
       columns: 'colunas',
@@ -4039,6 +4663,23 @@
         group.hidden = !visible;
       });
       sageNoResults.hidden = !q || totalVisible > 0;
+      // Diagnostic only: does not modify the layout, registry, or save behavior.
+      let syncDiagnostic = palette.querySelector('.sage-sync-diagnostic');
+      if (q.includes('sincron') && totalVisible === 0) {
+        if (!syncDiagnostic) {
+          syncDiagnostic = make('p', { className: 'sage-sync-diagnostic', role: 'status' }, '');
+          syncDiagnostic.style.cssText = 'font-size:12px;line-height:1.6;padding:10px;border:1px solid #ccd4dd;border-radius:7px;overflow-wrap:anywhere;';
+          sageNoResults.insertAdjacentElement('afterend', syncDiagnostic);
+        }
+        const registry = window.SageBuilderExtensions;
+        const registered = !!registry?.get?.('sage-pro/syncstatus');
+        const editorReady = !!registry?.getEditor?.('sage-pro/syncstatus');
+        const saveFlag = window.SageBuilder08?.syncstatusSave;
+        const baseline = field.closest('form')?.querySelector('[name="sage_layout_base"]')?.value || '';
+        const revision = field.closest('form')?.querySelector('[name="sage_layout_revision"]')?.value || '';
+        syncDiagnostic.textContent = 'Diagnóstico Sincronização — Registro JS: ' + (registered?'SIM':'NÃO') + ' | Editor JS: ' + (editorReady?'SIM':'NÃO') + ' | Salvamento PHP: ' + ((saveFlag === true || saveFlag === '1')?'SIM':'NÃO') + ' | Layout válido: ' + (/^[a-f0-9]{64}$/.test(baseline)?'SIM':'NÃO') + ' | Revisão válida: ' + (/^(?:0|[a-f0-9]{32})$/.test(revision)?'SIM':'NÃO') + ' | Catálogo fechado: ' + (registry?.isSealed?.()?'SIM':'NÃO');
+        syncDiagnostic.hidden = false;
+      } else if (syncDiagnostic) syncDiagnostic.hidden = true;
       searchClear.hidden = !search.value;
     };
     palette.appendChild(paletteGroups);
@@ -4054,7 +4695,7 @@
       let top = make(
         'div',
         { className: 'sage-block-label' },
-        '☰ ' + (i + 1) + ' · ' + (sageExtension(item) ? sageExtension(item).label : 'Arrastar · ' + (labels[item.type] || 'Elemento')),
+        '☰ ' + (i + 1) + ' · ' + (sageExtension(item) ? sageExtension(item).label : 'Arrastar · ' + widgetLabel(item)),
       );
       let duplicate = make(
         'button',
@@ -4063,15 +4704,15 @@
       );
       const pricingActions = item.type === 'pricing' && pricingOrigins.has(item) && sagePricingSaveAvailable();
       const structuredActions = structuredTypes.includes(item.type) && pricingOrigins.has(item) && structuredSaveAvailable(item.type);
-      const cardActions = (SAGE_FREE_WIDGET_TYPES.has(item.type) && !protectsPro(item)) || pricingActions || structuredActions;
+      const cardActions = (SAGE_FREE_WIDGET_TYPES.has(item.type) && (mixedSaveEnabled() || !protectsPro(item))) || pricingActions || structuredActions;
       duplicate.disabled = !cardActions;
       duplicate.title = duplicate.disabled
-        ? 'Widget legado disponível somente para visualização na edição Free'
+        ? ui("Widget legado disponível somente para visualização na edição Free")
         : '';
       duplicate.onclick = (e) => {
         e.stopPropagation();
         if (structuredActions) return structuredAction(item.type, 'duplicate', [i]);
-        if (pricingActions && hasStructuredOperations()) return alert(structuredPendingMessage);
+        if (!mixedSaveEnabled() && pricingActions && hasStructuredOperations()) return alert(structuredPendingMessage);
         if (!cardActions || (pricingActions && pricingOperationLimit())) return;
         if (items.length >= 150) return alert('Limite de 150 elementos atingido.');
         remember();
@@ -4082,16 +4723,32 @@
         sync();
         showDragNotice();
       };
+      for (const [direction, title] of [[-1, 'Subir'], [1, 'Descer']]) {
+        const order = make('button', { type: 'button', className: 'button button-small sage-root-order',
+          'data-sage-order': String(direction), 'aria-label': title + ' ' + widgetLabel(item) + ', bloco ' + (i + 1) }, title);
+        order.disabled = !canMoveItem(item) || i + direction < 0 || i + direction >= items.length;
+        order.onclick = event => {
+          event.stopPropagation();
+          if (order.disabled) return;
+          remember();
+          items.splice(i, 1); items.splice(i + direction, 0, item);
+          pricingCell = null; selected = i + direction;
+          selectedExtensionPath = sageExtension(item) ? [selected] : null;
+          draw(); sync(); showDragNotice();
+          root.querySelector('.sage-block[data-index="' + selected + '"]')?.focus({ preventScroll: true });
+        };
+        top.appendChild(order);
+      }
       top.appendChild(duplicate);
       let del = make('button', { type: 'button', className: 'button-link-delete' }, 'Excluir');
       del.disabled = !cardActions;
       del.title = del.disabled
-        ? 'Widget legado protegido contra exclusão acidental no editor Free'
+        ? ui("Widget legado protegido contra exclusão acidental no editor Free")
         : '';
       del.onclick = (e) => {
         e.stopPropagation();
         if (structuredActions) return structuredAction(item.type, 'delete', [i]);
-        if (pricingActions && hasStructuredOperations()) return alert(structuredPendingMessage);
+        if (!mixedSaveEnabled() && pricingActions && hasStructuredOperations()) return alert(structuredPendingMessage);
         if (!cardActions || (pricingOrigins.get(item)?.action === 'original' && pricingOperationLimit())) return;
         if (!confirm('Excluir este elemento?')) return;
         remember();
@@ -4113,18 +4770,22 @@
         selected = SAGE_FREE_WIDGET_TYPES.has(item.type) || selectedExtensionPath ? i : -1;
         draw();
       };
-      if (sageExtension(item)) {
-        row.setAttribute('tabindex', '0');
-        row.setAttribute('aria-label', 'Selecionar ' + sageExtension(item).label);
-        row.addEventListener('keydown', event => {
-          if (event.target !== row || !['Enter', ' '].includes(event.key)) return;
-          event.preventDefault();
-          row.onclick();
+      row.setAttribute('tabindex', '0');
+      row.setAttribute('aria-label', 'Selecionar ' + widgetLabel(item) + ', bloco ' + (i + 1));
+      row.addEventListener('keydown', event => {
+        if (event.target !== row || !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        row.onclick();
+        if (sageExtension(item)) {
           if (structuredTypes.includes(item.type)) focusStructuredSelection();
-        });
-      }
+          else root.querySelector('.sage-properties input:enabled, .sage-properties textarea:enabled, .sage-properties select:enabled')?.focus();
+        } else {
+          const control = root.querySelector('.sage-properties input:enabled, .sage-properties textarea:enabled, .sage-properties select:enabled');
+          (control || root.querySelector('.sage-block[data-index="' + i + '"]'))?.focus({ preventScroll: true });
+        }
+      });
       row.ondragstart = (e) => {
-        if (!SAGE_FREE_WIDGET_TYPES.has(item.type)) {
+        if (!canMoveItem(item)) {
           e.preventDefault();
           return;
         }
@@ -4156,7 +4817,7 @@
         'Sage Page Builder · editor ' +
           (typeof SageBuilder08 !== 'undefined' && SageBuilder08.version
             ? SageBuilder08.version
-            : 'versão atual'),
+            : ui("versão atual")),
       ),
     );
     // Sage 1.6.7: editor properties and widget library share the same left sidebar.
@@ -4178,16 +4839,16 @@
       const type = extensionSelection.type;
       const isStructured = structuredTypes.includes(type);
       const canSave = isStructured ? structuredSaveAvailable(type) : sagePricingSaveAvailable();
-      panel.appendChild(make('p', { className: 'description' }, canSave ? 'Alterações locais. Clique em Salvar para gravar e confirmar no WordPress.' : 'Prévia local: salvamento Pro indisponível.'));
+      panel.appendChild(make('p', { className: 'description' }, canSave ? ui("Alterações locais. Clique em Salvar para gravar e confirmar no WordPress.") : ui("Prévia local: salvamento Pro indisponível.")));
       try { panel.appendChild(selectedExtension.renderControls(clone(extensionSelection), isStructured ? structuredCommands(type, selectedExtensionPath.slice()) : sageExtensionCommands(selectedExtensionPath.slice()))); }
-      catch (error) { panel.appendChild(make('p', { role: 'alert' }, 'Controles Pro indisponíveis. Os dados foram preservados.')); }
+      catch (error) { panel.appendChild(make('p', { role: 'alert' }, ui("Controles Pro indisponíveis. Os dados foram preservados."))); }
     } else {
     if (selected >= 0 && items[selected])
       panel.appendChild(
         make(
           'p',
           { className: 'sage-selected-name' },
-          selected + 1 + ' · ' + (labels[items[selected].type] || 'Elemento'),
+          selected + 1 + ' · ' + widgetLabel(items[selected]),
         ),
       );
     if (selected < 0 || !items[selected])
@@ -4398,7 +5059,7 @@
             let a = f.state().get('selection').first();
             if (!a) return;
             let url = a.toJSON().url || '';
-            if (!url) return alert('Não foi possível obter a URL do arquivo.');
+            if (!url) return alert(ui("Não foi possível obter a URL do arquivo."));
             remember();
             b.value = url;
             sync();
@@ -4407,6 +5068,128 @@
           f.open();
         };
         panel.appendChild(pick);
+      }
+      if (b.type === 'codesnippet') {
+        const section = make('div', { className: 'sage-code-snippet-controls' });
+        textField(section, b, 'snippetTitle', 'Título do bloco');
+        textField(section, b, 'snippetLanguage', 'Linguagem (rótulo)');
+        textField(section, b, 'snippetContent', 'Código (não será executado)', 'textarea');
+        panel.appendChild(section);
+      }
+      if (b.type === 'filedownload') {
+        const section = make('div', { className: 'sage-file-download-controls' });
+        textField(section, b, 'downloadTitle', 'Título do arquivo');
+        textField(section, b, 'downloadDescription', 'Descrição', 'textarea');
+        textField(section, b, 'downloadLabel', 'Texto do botão');
+        textField(section, b, 'downloadUrl', 'URL do arquivo (https://)');
+        panel.appendChild(section);
+      }
+      if (b.type === 'simplesteps') {
+        const section = make('div', { className: 'sage-simple-steps-controls' });
+        textField(section, b, 'stepsTitle', 'Título');
+        textField(section, b, 'stepsItems', 'Etapas (uma por linha: Título | Descrição)', 'textarea');
+        panel.appendChild(section);
+      }
+      if (b.type === 'teamprofile') {
+        const section = make('div', { className: 'sage-team-profile-controls' });
+        textField(section, b, 'teamName', 'Nome');
+        textField(section, b, 'teamRole', 'Cargo ou especialidade');
+        textField(section, b, 'teamBio', 'Apresentação', 'textarea');
+        textField(section, b, 'teamPhoto', 'URL da foto (https://)');
+        textField(section, b, 'teamLink', 'Link profissional (https://)');
+        panel.appendChild(section);
+      }
+      if (b.type === 'noticebox') {
+        const section = make('div', { className: 'sage-noticebox-controls' });
+        textField(section, b, 'noticeTitle', 'Título do aviso');
+        textField(section, b, 'noticeMessage', 'Mensagem', 'textarea');
+        const kindRow = make('label', {}, 'Tipo de aviso');
+        const kindSelect = make('select');
+        [['info','Informação'],['success','Sucesso'],['warning','Atenção'],['error','Erro']].forEach(([v, label]) => {
+          const option = make('option', { value: v }, label);
+          kindSelect.appendChild(option);
+        });
+        kindSelect.value = ['info','success','warning','error'].includes(b.noticeKind) ? b.noticeKind : 'info';
+        kindSelect.addEventListener('change', () => { remember(); b.noticeKind = kindSelect.value; sync(); refreshBlock(); });
+        kindRow.appendChild(kindSelect);
+        section.appendChild(kindRow);
+        panel.appendChild(section);
+      }
+      if (b.type === 'simplefaq') {
+        const section = make('div', { className: 'sage-simple-faq-controls' });
+        section.appendChild(make('p', {}, 'Uma pergunta por linha, no formato: Pergunta | Resposta. Até 12 perguntas.'));
+        textField(section, b, 'faqTitle', 'Título da seção');
+        textField(section, b, 'faqEntries', 'Perguntas e respostas', 'textarea');
+        panel.appendChild(section);
+      }
+      if (b.type === 'sectionindex') {
+        const section = make('div', { className: 'sage-section-index-controls' });
+        section.appendChild(make('p', {}, 'Uma linha por link: Nome da seção | #identificador. Crie o identificador com o widget Marcador de Âncora.'));
+        textField(section, b, 'indexTitle', 'Título do índice');
+        textField(section, b, 'indexLinks', 'Links internos', 'textarea');
+        panel.appendChild(section);
+      }
+      if (b.type === 'printpage') {
+        const section = make('div', { className: 'sage-print-page-controls' });
+        textField(section, b, 'printLabel', 'Texto do botão');
+        selectField(section, b, 'printAlign', 'Alinhamento', [['left','Esquerda'],['center','Centro'],['right','Direita']]);
+        panel.appendChild(section);
+      }
+      if (b.type === 'eventcard') {
+        const section = make('div', { className: 'sage-event-card-controls' });
+        textField(section, b, 'eventTitle', 'Título do evento');
+        textField(section, b, 'eventDate', 'Data e horário');
+        textField(section, b, 'eventPlace', 'Local ou endereço');
+        textField(section, b, 'eventDetails', 'Descrição');
+        panel.appendChild(section);
+      }
+      if (b.type === 'sectionanchor') {
+        const section = make('div', { className: 'sage-section-anchor-controls' });
+        section.appendChild(make('p', {}, 'Crie um endereço interno. Em outro botão ou link, use #minha-secao. Use um nome diferente para cada âncora.'));
+        textField(section, b, 'anchorId', 'Identificador (sem #)');
+        panel.appendChild(section);
+      }
+      if (b.type === 'backtotop') {
+        const section = make('div', { className: 'sage-back-to-top-controls' });
+        textField(section, b, 'topLabel', 'Texto do botão');
+        selectField(section, b, 'topAlign', 'Alinhamento', [['left','Esquerda'],['center','Centro'],['right','Direita']]);
+        selectField(section, b, 'topVariant', 'Estilo', [['solid','Preenchido'],['outline','Contorno']]);
+        panel.appendChild(section);
+      }
+      if (b.type === 'contactcard') {
+        const section = make('div', { className: 'sage-contact-card-controls' });
+        textField(section, b, 'contactName', 'Nome ou título');
+        textField(section, b, 'contactPhone', 'Telefone (inclua DDD)');
+        textField(section, b, 'contactEmail', 'E-mail');
+        textField(section, b, 'contactAddress', 'Endereço');
+        panel.appendChild(section);
+      }
+      if (b.type === 'businesshours') {
+        const section = make('div', { className: 'sage-business-hours-controls' });
+        section.appendChild(make('p', {}, 'Uma linha por período no formato Dia | Horário. Máximo: 14 linhas.'));
+        textField(section, b, 'hoursTitle', 'Título');
+        const scheduleLabel = make('label', {}, 'Dias e horários');
+        const schedule = make('textarea', { rows: 6, placeholder: 'Segunda a sexta | 09:00–18:00' });
+        schedule.value = String(b.hoursRows || '');
+        schedule.onchange = () => { remember(); b.hoursRows = schedule.value.slice(0,1800); sync(); refreshBlock(); };
+        scheduleLabel.appendChild(schedule); section.appendChild(scheduleLabel);
+        textField(section, b, 'hoursNote', 'Observação (opcional)');
+        panel.appendChild(section);
+      }
+      if (b.type === 'locationmap') {
+        const section = make('div', { className: 'sage-location-map-controls' });
+        section.appendChild(make('p', {}, 'Mapa do Google Maps baseado no endereço informado.'));
+        textField(section, b, 'mapAddress', 'Endereço ou estabelecimento');
+        textField(section, b, 'mapTitle', 'Título acessível do mapa');
+        const heightRow = make('label', {}, 'Altura (180–700 px)');
+        const heightInput = make('input', { type: 'number', min: '180', max: '700', step: '10' });
+        heightInput.value = String(b.mapHeight || 360);
+        heightInput.onchange = () => {
+          remember(); b.mapHeight = Math.min(700, Math.max(180, Number(heightInput.value) || 360));
+          heightInput.value = String(b.mapHeight); sync(); refreshBlock();
+        };
+        heightRow.appendChild(heightInput); section.appendChild(heightRow);
+        panel.appendChild(section);
       }
       if (b.type === 'sitelogo') {
         const section = make('div', { className: 'sage-site-logo-controls' });
@@ -4531,7 +5314,7 @@
           const pick = make('button', { type: 'button', className: 'button button-secondary' }, text);
           pick.onclick = () => {
             if (!window.wp || typeof window.wp.media !== 'function') {
-              alert('Biblioteca indisponível. Informe a URL da imagem manualmente.'); return;
+              alert(ui("Biblioteca indisponível. Informe a URL da imagem manualmente.")); return;
             }
             const frame = window.wp.media({ title: text, button: { text: 'Usar imagem' }, multiple: false, library: { type: 'image' } });
             frame.on('select', () => {
@@ -4851,16 +5634,16 @@
           'p',
           { className: 'description', role: 'status', 'aria-live': 'polite' },
           b.value
-            ? 'Imagem selecionada. Você pode substituí-la.'
+            ? ui("Imagem selecionada. Você pode substituí-la.")
             : 'Abre a janela de mídia do WordPress, na aba Biblioteca de mídia. Para enviar, use a aba Enviar arquivos dessa janela.',
         );
         chooseImage.addEventListener('click', (event) => {
           event.preventDefault();
           event.stopPropagation();
-          status.textContent = 'Abrindo a biblioteca de mídia do WordPress...';
+          status.textContent = ui("Abrindo a biblioteca de mídia do WordPress...");
           if (!window.wp || typeof window.wp.media !== 'function') {
             status.textContent =
-              'Biblioteca do WordPress indisponível. Atualize o editor (Ctrl+F5) e tente novamente.';
+              ui("Biblioteca do WordPress indisponível. Atualize o editor (Ctrl+F5) e tente novamente.");
             return;
           }
           try {
@@ -4868,7 +5651,7 @@
             const frame = window.wp.media({
               frame: 'select',
               state: 'library',
-              title: 'Biblioteca de mídia do WordPress — escolher imagem',
+              title: ui("Biblioteca de mídia do WordPress — escolher imagem"),
               button: { text: 'Inserir imagem selecionada' },
               multiple: false,
               library: { type: 'image' },
@@ -4900,7 +5683,7 @@
             frame.open();
           } catch (error) {
             status.textContent =
-              'Não foi possível abrir a biblioteca: ' +
+              ui("Não foi possível abrir a biblioteca: ") +
               String((error && error.message) || 'erro desconhecido');
           }
         });
@@ -4941,18 +5724,18 @@
         pick.onclick = (event) => {
           event.preventDefault();
           event.stopPropagation();
-          status.textContent = 'Abrindo biblioteca de mídia...';
+          status.textContent = ui("Abrindo biblioteca de mídia...");
           if (!window.wp || typeof window.wp.media !== 'function') {
             status.textContent =
-              'Biblioteca de mídia indisponível nesta tela. Utilize a opção de URLs abaixo.';
+              ui("Biblioteca de mídia indisponível nesta tela. Utilize a opção de URLs abaixo.");
             return;
           }
           try {
             const frame = window.wp.media({
               frame: 'select',
               state: 'library',
-              title: 'GALERIA — selecione várias imagens',
-              button: { text: 'Adicionar imagens à galeria' },
+              title: ui("GALERIA — selecione várias imagens"),
+              button: { text: ui("Adicionar imagens à galeria") },
               multiple: 'add',
               library: { type: 'image' },
             });
@@ -4985,12 +5768,12 @@
                 draw();
               } catch (err) {
                 status.textContent =
-                  'Não foi possível ler as imagens selecionadas: ' + (err.message || String(err));
+                  ui("Não foi possível ler as imagens selecionadas: ") + (err.message || String(err));
               }
             });
             frame.open();
             status.textContent =
-              'Na janela GALERIA, clique em várias imagens e depois em Adicionar imagens à galeria.';
+              ui("Na janela GALERIA, clique em várias imagens e depois em Adicionar imagens à galeria.");
           } catch (err) {
             status.textContent = 'Erro ao abrir biblioteca: ' + (err.message || String(err));
           }
@@ -5000,7 +5783,7 @@
         const urlLabel = make(
           'label',
           {},
-          'URLs de imagens (uma por linha — alternativa à biblioteca)',
+          ui("URLs de imagens (uma por linha — alternativa à biblioteca)"),
         );
         const urls = make('textarea', {
           rows: '4',
@@ -5022,7 +5805,7 @@
             .filter(Boolean)
             .slice(0, 24);
           if (raw.some((u) => !/^https?:\/\//i.test(u))) {
-            status.textContent = 'Cada URL deve começar com https:// ou http://.';
+            status.textContent = ui("Cada URL deve começar com https:// ou http://.");
             return;
           }
           remember();
@@ -5961,7 +6744,7 @@
             : '#64748b';
           const picker = make('input', { type: 'color' });
           picker.value = current;
-          const hex = make('input', { type: 'text', placeholder: '#64748B', maxlength: '7' });
+          const hex = make('input', { type: 'text', placeholder: '#64748B', maxlength: '7', 'aria-label': 'Cor da borda da legenda em hexadecimal' });
           hex.value = current;
           borderLine.appendChild(picker);
           borderLine.appendChild(hex);
@@ -6016,7 +6799,7 @@
             const bgLine = make('label', {}, 'Cor personalizada do fundo (HEX #RRGGBB)');
             const bgPicker = make('input', { type: 'color' });
             bgPicker.value = /^#[0-9a-fA-F]{6}$/.test(chosenBg) ? chosenBg : '#fff3cd';
-            const bgHex = make('input', { type: 'text', placeholder: '#FFF3CD', maxlength: '7' });
+            const bgHex = make('input', { type: 'text', placeholder: '#FFF3CD', maxlength: '7', 'aria-label': 'Cor personalizada do fundo da legenda em hexadecimal' });
             bgHex.value = /^#[0-9a-fA-F]{6}$/.test(chosenBg) ? chosenBg : '';
             bgLine.appendChild(bgPicker);
             bgLine.appendChild(bgHex);
@@ -6090,7 +6873,7 @@
             const line = make('label', {}, 'Escolher cor ou digitar código HEX (#RRGGBB)');
             const picker = make('input', { type: 'color' });
             picker.value = /^#[0-9a-fA-F]{6}$/.test(chosen) ? chosen : '#1469a8';
-            const hex = make('input', { type: 'text', placeholder: '#1469a8', maxlength: '7' });
+            const hex = make('input', { type: 'text', placeholder: '#1469a8', maxlength: '7', 'aria-label': 'Cor da legenda em hexadecimal' });
             hex.value = /^#[0-9a-fA-F]{6}$/.test(chosen) ? chosen : '';
             line.appendChild(picker);
             line.appendChild(hex);
@@ -6312,14 +7095,14 @@
               columns = b.columns || [[], []];
             if (columns.slice(count).some(containsPro)) {
               layoutSelect.value = String(columns.length);
-              return alert('Remova os widgets Pro das colunas afetadas antes de reduzir o contêiner.');
+              return alert(ui("Remova os widgets Pro das colunas afetadas antes de reduzir o contêiner."));
             }
             if (
               count < columns.length &&
               columns.slice(count - 1).reduce((total, col) => total + col.length, 0) > 25
             ) {
               alert(
-                'A última coluna restante excederia 25 elementos. Mova alguns elementos para outro contêiner antes de reduzir.',
+                ui("A última coluna restante excederia 25 elementos. Mova alguns elementos para outro contêiner antes de reduzir."),
               );
               layoutSelect.value = String(columns.length);
               return;
@@ -6386,7 +7169,7 @@
           colInput.onchange = () => {
             if (b.columns.slice(Number(colInput.value) * (b.gridRows || 2)).some(containsPro)) {
               colInput.value = String(b.gridCols || 2);
-              return alert('Remova os widgets Pro das células afetadas antes de reduzir a grade.');
+              return alert(ui("Remova os widgets Pro das células afetadas antes de reduzir a grade."));
             }
             remember();
             b.gridCols = Number(colInput.value);
@@ -6406,7 +7189,7 @@
           rowInput.onchange = () => {
             if (b.columns.slice((b.gridCols || 2) * Number(rowInput.value)).some(containsPro)) {
               rowInput.value = String(b.gridRows || 2);
-              return alert('Remova os widgets Pro das células afetadas antes de reduzir a grade.');
+              return alert(ui("Remova os widgets Pro das células afetadas antes de reduzir a grade."));
             }
             remember();
             b.gridRows = Number(rowInput.value);
@@ -7086,7 +7869,7 @@
             copyColumn.onclick = () => {
               if (b.columns.some(containsPro)) return;
               if (b.columns.length >= 6) {
-                alert('O contêiner aceita no máximo seis colunas.');
+                alert(ui("O contêiner aceita no máximo seis colunas."));
                 return;
               }
               remember();
@@ -7146,12 +7929,12 @@
             removeColumn.disabled = b.columns.length <= 1 || b.columns.some(containsPro);
             removeColumn.title =
               b.columns.length <= 1
-                ? 'O contêiner precisa ter pelo menos uma coluna'
+                ? ui("O contêiner precisa ter pelo menos uma coluna")
                 : 'Excluir esta coluna e seus elementos, com confirmação e opção de Desfazer';
             removeColumn.onclick = () => {
               if (b.columns.some(containsPro)) return;
               if (b.columns.length <= 1) {
-                alert('O contêiner precisa manter pelo menos uma coluna.');
+                alert(ui("O contêiner precisa manter pelo menos uma coluna."));
                 return;
               }
               const n = b.columns[ci].length;
@@ -7508,7 +8291,7 @@
             );
             remove.disabled = !SAGE_FREE_WIDGET_TYPES.has(child.type);
             remove.title = remove.disabled
-              ? 'Widget legado Pro protegido contra exclusão no Free'
+              ? ui("Widget legado Pro protegido contra exclusão no Free")
               : '';
             remove.onclick = () => {
               if (!SAGE_FREE_WIDGET_TYPES.has(child.type)) return;
@@ -7795,7 +8578,7 @@
       const tabs = make('div', {
         className: 'sage-inspector-tabs',
         role: 'tablist',
-        'aria-label': 'Configurações do elemento',
+        'aria-label': ui("Configurações do elemento"),
       });
       const panes = {};
       const names = [
@@ -7852,7 +8635,7 @@
     let leftSidebar = make('aside', {
       className:
         'sage-sidebar' + (selected >= 0 && items[selected] ? ' is-editing' : ' is-browsing'),
-      'aria-label': 'Elementos e configurações',
+      'aria-label': ui("Elementos e configurações"),
     });
     leftSidebar.append(palette, panel);
     // Fit the fixed 768px/390px design preview into the available editor column.

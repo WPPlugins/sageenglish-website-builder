@@ -1307,3 +1307,80 @@ a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-
 /* 17P.11: permitir arraste direto e toque no comparador publicado. */
 .sage-image-compare-scene{cursor:ew-resize;touch-action:pan-y}
 .sage-image-compare[data-orientation="vertical"] .sage-image-compare-scene{cursor:ns-resize;touch-action:pan-x}
+
+/* Business Hours Free — scoped styles */
+.sage-free-business-hours{padding:16px;border:1px solid #d7dfe8;border-radius:10px;max-width:100%;box-sizing:border-box}.sage-free-business-hours h3{margin:0 0 12px;font-size:1.2em}.sage-free-business-hours-list{margin:0}.sage-free-business-hours-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #e2e8f0}.sage-free-business-hours-row:last-child{border-bottom:0}.sage-free-business-hours-row dt{font-weight:600}.sage-free-business-hours-row dd{margin:0;text-align:right}.sage-free-business-hours-note{margin:12px 0 0;font-size:.9em;opacity:.8}
+
+.sage-free-contact-card{padding:18px;border:1px solid #d7dfe8;border-radius:10px;max-width:100%;box-sizing:border-box}.sage-free-contact-card h3{margin:0 0 12px;font-size:1.2em}.sage-free-contact-card p{margin:7px 0;overflow-wrap:anywhere}.sage-free-contact-card a{text-decoration:underline;text-underline-offset:2px}
+
+/* Sage Free: back-to-top navigation (0.5.0.47). */
+.sage-free-back-to-top{display:flex;max-width:100%;box-sizing:border-box;padding:6px 0}
+.sage-free-back-to-top-left{justify-content:flex-start}
+.sage-free-back-to-top-center{justify-content:center}
+.sage-free-back-to-top-right{justify-content:flex-end}
+.sage-free-back-to-top-link{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:7px;border:2px solid #2563eb;font-weight:600;line-height:1.3;text-decoration:none!important;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+.sage-free-back-to-top-solid{background:#2563eb;color:#fff!important}
+.sage-free-back-to-top-outline{background:transparent;color:#2563eb!important}
+.sage-free-back-to-top-link:focus-visible{outline:3px solid #f59e0b;outline-offset:3px}
+
+/* Event Card Free — local styles, do not affect other widgets */
+.sage-free-event-card{padding:18px;border:1px solid #dbe3ee;border-radius:12px;box-sizing:border-box;max-width:100%;background:#fff;color:#1e293b}.sage-free-event-card h3{margin:0 0 12px;font-size:1.25em}.sage-free-event-card p{margin:7px 0;overflow-wrap:anywhere}.sage-free-event-card .sage-free-event-details{margin-top:12px;white-space:pre-line}
+
+/* Free: Imprimir Página */
+.sage-free-print-page{display:block;margin:12px 0}.sage-free-print-page-left{text-align:left}.sage-free-print-page-center{text-align:center}.sage-free-print-page-right{text-align:right}.sage-free-print-page-button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:12px 20px;cursor:pointer;font:inherit;font-weight:600}.sage-free-print-page-button:hover{background:#1d4ed8}@media print{.sage-free-print-page{display:none!important}}
+
+/* Sage Free 0.5.0.51 — section index */
+.sage-free-section-index{box-sizing:border-box;max-width:100%;padding:18px;border:1px solid #dbe3ee;border-radius:10px;background:#f8fafc;color:#1e293b}
+.sage-free-section-index h3{margin:0 0 12px;font-size:1.15em}
+.sage-free-section-index ol{margin:0;padding-inline-start:1.5em}
+.sage-free-section-index li{margin:6px 0;overflow-wrap:anywhere}
+.sage-free-section-index a{text-decoration:underline;text-underline-offset:3px}
+.sage-free-section-index a:focus-visible{outline:2px solid #2563eb;outline-offset:3px}
+
+/* Free 0.5.0.52 — perguntas frequentes simples */
+.sage-free-simple-faq{max-width:100%;overflow-wrap:anywhere}
+.sage-free-simple-faq .sage-free-faq-entry{border-bottom:1px solid #d5dce5;padding:12px 2px}
+.sage-free-simple-faq .sage-free-faq-entry summary{cursor:pointer;font-weight:600;list-style:revert}
+.sage-free-simple-faq .sage-free-faq-entry p{margin:10px 0 0;white-space:pre-wrap}
+
+/* Free: Aviso Informativo */
+.sage-free-noticebox{box-sizing:border-box;padding:16px 20px;border:1px solid #a1c4ed;border-left:5px solid #2866b3;background:#edf5ff;color:#153b68;border-radius:8px;max-width:100%;overflow-wrap:anywhere}
+.sage-free-noticebox .sage-free-notice-title{display:block;font-weight:700;margin-bottom:6px}
+.sage-free-noticebox p{margin:0;white-space:pre-line}
+.sage-free-notice-success{background:#edf9f0;border-color:#a2d9b0;border-left-color:#23834b;color:#16512e}
+.sage-free-notice-warning{background:#fff8e4;border-color:#f0d58d;border-left-color:#ba7e0d;color:#694600}
+.sage-free-notice-error{background:#fff0ef;border-color:#f0b0ab;border-left-color:#b6352b;color:#70201b}
+
+/* Free: Perfil de Equipe */
+.sage-free-team-profile{display:flex;align-items:flex-start;gap:18px;padding:18px;border:1px solid #dce3ec;border-radius:12px;background:#fff;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.sage-free-team-photo{width:112px;height:112px;flex:0 0 112px;border-radius:50%;object-fit:cover}
+.sage-free-team-content{min-width:0;flex:1}
+.sage-free-team-content h3{margin:0 0 4px;font-size:1.2em}
+.sage-free-team-role{color:#536477;font-weight:600;margin:0 0 10px}
+.sage-free-team-content p{white-space:pre-line}
+.sage-free-team-content a{display:inline-block;margin-top:8px}
+@media(max-width:480px){.sage-free-team-profile{flex-direction:column;align-items:center;text-align:center}}
+
+/* Free: Passo a Passo */
+.sage-free-simple-steps{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.sage-free-simple-steps h3{margin:0 0 18px}
+.sage-free-simple-steps ol{list-style:none;counter-reset:sage-steps;margin:0;padding:0;display:grid;gap:12px}
+.sage-free-simple-steps li{counter-increment:sage-steps;position:relative;padding:14px 16px 14px 58px;border:1px solid #dce3ec;border-radius:10px;background:#fff;min-height:48px}
+.sage-free-simple-steps li:before{content:counter(sage-steps);position:absolute;left:14px;top:12px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#2456a6;color:#fff;font-weight:700}
+.sage-free-simple-steps li strong{display:block}
+.sage-free-simple-steps li p{margin:5px 0 0;white-space:pre-line}
+
+/* Free: File Download */
+.sage-free-file-download{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:20px;border:1px solid #dce3ec;border-radius:12px;background:#fff}
+.sage-free-file-download h3{margin:0 0 8px;font-size:1.2em}
+.sage-free-file-download p{margin:0 0 14px;white-space:pre-line}
+.sage-free-file-download-link{display:inline-block;max-width:100%;box-sizing:border-box;padding:10px 18px;border-radius:8px;background:#2456a6;color:#fff!important;text-decoration:none!important;font-weight:600}
+.sage-free-file-download-link:hover,.sage-free-file-download-link:focus{background:#173e80;color:#fff!important}
+.sage-free-file-download-missing{font-style:italic;color:#667085}
+
+/* Free 0.5.0.57: bloco de código, texto sempre escapado no servidor */
+.sage-free-code-snippet{border:1px solid #d4dce8;border-radius:10px;max-width:100%;overflow:hidden;background:#f8fafc;box-sizing:border-box}
+.sage-free-code-header{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#e9eef5;padding:10px 16px;font-size:.88em;color:#334155}
+.sage-free-code-header span{font-family:monospace}
+.sage-free-code-snippet pre{margin:0;padding:18px;overflow-x:auto;max-width:100%;white-space:pre;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;line-height:1.55;color:#172033;background:transparent}
+.sage-free-code-snippet code{font:inherit;white-space:inherit;background:transparent;color:inherit;padding:0}

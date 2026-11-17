@@ -27,6 +27,13 @@
 
     slider.addEventListener('input', update);
     slider.addEventListener('change', update);
+    // Double-click or double-tap on the comparison to return to the 50/50 position.
+    scene.addEventListener('dblclick', function (event) {
+      if (event.target === slider) return;
+      slider.value = '50';
+      update();
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     scene.addEventListener('pointerdown', function (event) {
       if (event.button !== 0 && event.pointerType === 'mouse') return;
       scene.setPointerCapture(event.pointerId);

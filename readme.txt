@@ -1,19 +1,19 @@
-=== Sage Page Builder Free ===
+=== Sage Page Builder ===
 Contributors: emilioaraujocosta
 Tags: page builder, blocks, editor
-Requires at least: 6.0
+Requires at least: 7.1.4
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 0.4.51
+Stable tag: 0.5.0.79
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A visual WordPress page builder with 21 Free widgets and responsive editing.
+A visual WordPress page builder with 35 Free widgets and responsive editing.
 
 == Description ==
-Sage Page Builder Free is a visual page builder for WordPress with 21 free widgets and responsive editing options. Create content and page layouts for business websites, portfolios, blogs, landing pages, and other WordPress projects.
+Sage Page Builder Free is a visual page builder for WordPress with 35 free widgets and responsive editing options. Create content and page layouts for business websites, portfolios, blogs, landing pages, and other WordPress projects.
 
-= 21 Free Widgets =
+= Widget examples (35 Free widgets in the full catalog) =
 * Content: Heading, Text, Button, Blockquote.
 * Media: Image, Gallery, Video, Audio.
 * Layout: Columns, Grid, Divider, Spacer.
@@ -23,14 +23,14 @@ Sage Page Builder Free is a visual page builder for WordPress with 21 free widge
 
 = Key Features =
 * Visual editing for WordPress pages.
-* 21 built-in widgets in the Free edition.
+* 35 built-in widgets in the Free edition.
 * Responsive editing options for different screen sizes.
 * Layout tools for arranging content in columns and grids.
 * Compatibility with previously saved layouts where supported.
 * Optional integration with a separately distributed Sage Page Builder Pro add-on.
 
 = Free and Pro =
-The Free edition includes the 21 widgets listed above. Additional Pro-only widgets require the separately distributed Sage Page Builder Pro add-on. The Free edition does not enable creation of Pro-only widgets.
+The examples listed above are part of the 35-widget Free catalog. Additional Pro-only widgets require the separately distributed Sage Page Builder Pro add-on. The Free edition does not enable creation of Pro-only widgets.
 
 Existing saved layouts are preserved where supported. Back up your website before upgrading, especially if your layouts include widgets from another edition.
 
@@ -46,15 +46,35 @@ If you have the separately distributed Sage Page Builder Pro add-on, it may be a
 == Frequently Asked Questions ==
 
 = How many widgets are included in the Free edition? =
-Sage Page Builder Free includes 21 widgets for content, media, layout, design and site elements.
+Sage Page Builder Free includes 35 widgets for content, media, layout, design and site elements.
 
 = Do I need the Pro add-on to use the Free edition? =
-No. The 21 Free widgets can be used without the Pro add-on. Pro-only widgets require the separate extension.
+No. The 35 Free widgets can be used without the Pro add-on. Pro-only widgets require the separate extension.
 
 = Are saved page layouts preserved when upgrading? =
 Existing storage formats are retained and previously saved layouts are preserved where supported. Back up your site and verify your layouts after updating.
 
 == Changelog ==
+
+= 0.5.0.79 =
+* Align text domain and distribution folder with the existing WordPress.org plugin slug.
+* Address Plugin Check findings for translation, form input handling and release metadata.
+* Fix single-value layout metadata reads in WordPress.
+* Preserve existing layout storage and Free/Pro compatibility hooks.
+* Tested in an isolated local WordPress 7.1.4 clone with Free and Pro; broader compatibility requires validation.
+
+= 0.5.0.78 (development build) =
+* Mission 08: source-aligned PT-BR/EN catalogs, native WordPress translation integration and scoped editor localization.
+* Preserves 35 Free + 85 Pro widget identities and saved formats.
+* Development notes are not part of this public-release candidate.
+
+
+= 0.5.0.73 (development build) =
+* Enforce source-page password and visibility rules across layout render paths.
+* Preserve the WordPress password form for legacy Sage pages.
+* Catalog and saved data formats unchanged: 35 Free + 85 Pro widgets.
+* Earlier changelog entries below describe their historical versions.
+
 
 = 0.4.51 =
 * Adjust the SQL query-filter compatibility check for the two identified Gutenberg callbacks and the identified WordPress.com Atomic diagnostic comment callback.

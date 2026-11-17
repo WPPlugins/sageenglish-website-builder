@@ -28,6 +28,93 @@ final class Sage_Builder_Layout_Storage {
         return $this->read_rows($this->db, $post_id);
     }
 
+    public function history($post_id) {
+        $table = $this->db->postmeta;
+        if (!is_int($post_id) || $post_id < 1 || !preg_match('/^[a-zA-Z0-9_]+$/D', $table)) return [];
+        return (array)$this->db->get_results($this->db->prepare(
+            "SELECT meta_id, meta_value FROM `$table` WHERE post_id = %d AND BINARY meta_key = %s ORDER BY meta_id DESC",
+            $post_id, Sage_Page_Builder_Free_Alpha::BACKUP_META), ARRAY_A);
+    }
+
+    public static function history_policy() {
+        $saved = get_option('_sage_builder_history_policy_v1', []);
+        return ['page_size'=>is_array($saved) && in_array($saved['page_size'] ?? null, [10,20,50], true) ? $saved['page_size'] : 20,
+            'retain_recent'=>is_array($saved) && is_int($saved['retain_recent'] ?? null) && $saved['retain_recent'] >= 0 && $saved['retain_recent'] <= 10000 ? $saved['retain_recent'] : 20,
+            'cleanup'=>'disabled'];
+    }
+
+    /** List only bounded headers. Full snapshot JSON is fetched by read_history(). */
+    public function history_page($post_id, $page = 1, $size = 20) {
+        $table = $this->db->postmeta;
+        if (!is_int($post_id) || $post_id < 1 || !preg_match('/^[a-zA-Z0-9_]+$/D', $table))
+            return ['rows'=>[], 'total'=>0, 'page'=>1, 'pages'=>1, 'page_size'=>20];
+        $size = in_array($size, [10,20,50], true) ? $size : 20;
+        $total = (int)$this->db->get_var($this->db->prepare(
+            "SELECT COUNT(*) FROM `$table` WHERE post_id = %d AND BINARY meta_key = %s", $post_id, Sage_Page_Builder_Free_Alpha::BACKUP_META));
+        $pages = max(1, (int)ceil($total / $size)); $page = min($pages, max(1, (int)$page));
+        $rows = (array)$this->db->get_results($this->db->prepare(
+            "SELECT meta_id, LEFT(meta_value,64) AS history_header, OCTET_LENGTH(meta_value) AS stored_bytes FROM `$table` WHERE post_id = %d AND BINARY meta_key = %s ORDER BY meta_id DESC LIMIT %d OFFSET %d",
+            $post_id, Sage_Page_Builder_Free_Alpha::BACKUP_META, $size, ($page - 1) * $size), ARRAY_A);
+        foreach ($rows as &$row) {
+            $row['created'] = preg_match('/s:7:"created";s:19:"([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})";/', (string)$row['history_header'], $match) ? $match[1] : '';
+            unset($row['history_header']);
+        }
+        unset($row);
+        return ['rows'=>$rows, 'total'=>$total, 'page'=>$page, 'pages'=>$pages, 'page_size'=>$size];
+    }
+
+    /** Avoid WordPress loading every history JSON for an ordinary Sage meta read.
+     * Scoped to the selected page in the dedicated editor/save handlers. Other
+     * metadata, frontend requests and explicit full-history API reads keep their API.
+     */
+    public static function editor_metadata($check, $post_id, $key, $single) {
+        if ($check !== null || !is_admin() || !in_array($key, [Sage_Page_Builder_Free_Alpha::META, self::REVISION_META, Sage_Page_Builder_Free_Alpha::BACKUP_META], true)) return $check;
+        // The filter provides editor-only metadata. Require access to the target post
+        // even though these request parameters are used exclusively for read routing.
+        if (!current_user_can('edit_post', $post_id)) return $check;
+        // Read-only optimization; authorization and nonce checks for writes are
+        // performed in their dedicated admin-post handlers, never in this filter.
+        // Inspect only scalar, unslashed and validated navigation/form inputs.
+        $target = null;
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- GET navigation is read-only.
+        $raw_page = isset($_GET['page']) && is_string($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+        if ($raw_page === 'sage-page-builder') {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only page selection.
+            $target = isset($_GET['edit']) && is_string($_GET['edit']) ? sanitize_text_field(wp_unslash($_GET['edit'])) : null;
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.NonceVerification.Recommended -- Read-only route detection; write handlers verify a separate nonce.
+        $raw_action = isset($_POST['action']) && is_string($_POST['action']) ? sanitize_key(wp_unslash($_POST['action'])) : '';
+        if (str_starts_with($raw_action, 'sage_builder_')) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.NonceVerification.Recommended -- Read-only route detection; write handlers verify a separate nonce.
+            $target = isset($_POST['sage_page_id']) && is_string($_POST['sage_page_id']) ? sanitize_text_field(wp_unslash($_POST['sage_page_id'])) : null;
+        }
+        if ((!is_string($target) && !is_int($target)) || !preg_match('/^[1-9][0-9]*$/D', (string)$target) || (int)$target !== (int)$post_id) return $check;
+        global $wpdb;
+        $table = $wpdb->postmeta;
+        if (!preg_match('/^[a-zA-Z0-9_]+$/D', $table)) return $check;
+        // Only the WordPress-owned postmeta identifier is interpolated. Its
+        // characters are allowlisted above; values are parameterized.
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WordPress-owned table name is allowlisted; fresh ordered values are essential to transactional readback; use no persistent cache.
+        $values = $wpdb->get_col($wpdb->prepare("SELECT meta_value FROM `$table` WHERE post_id = %d AND BINARY meta_key = %s ORDER BY meta_id", $post_id, $key));
+        if (!$values) return $single ? '' : [];
+        return $single ? maybe_unserialize($values[0]) : array_map('maybe_unserialize', $values);
+    }
+
+    public function read_history($post_id, $backup_id) {
+        return $this->history_row($this->db, $post_id, $backup_id);
+    }
+
+    private function history_row($db, $post_id, $backup_id, $lock = false) {
+        $table = $this->db->postmeta;
+        if (!is_int($post_id) || $post_id < 1 || !is_int($backup_id) || $backup_id < 1 || !preg_match('/^[a-zA-Z0-9_]+$/D', $table))
+            return new WP_Error('history_invalid', 'Identificação do histórico inválida.');
+        $row = $db->get_row($db->prepare(
+            "SELECT meta_id, meta_value FROM `$table` WHERE meta_id = %d AND post_id = %d AND BINARY meta_key = %s".($lock ? ' FOR UPDATE' : ''),
+            $backup_id, $post_id, Sage_Page_Builder_Free_Alpha::BACKUP_META), ARRAY_A);
+        if (!is_array($row) || !is_string($row['meta_value'] ?? null)) return new WP_Error('history_missing', 'Versão do histórico não encontrada nesta página.');
+        return ['meta_id'=>(int)$row['meta_id'], 'serialized'=>$row['meta_value']];
+    }
+
     private function read_rows($db, $post_id, $lock = false) {
         $table = $this->db->postmeta;
         if (!is_int($post_id) || $post_id < 1 || !preg_match('/^[a-zA-Z0-9_]+$/D', $table))
@@ -95,7 +182,10 @@ final class Sage_Builder_Layout_Storage {
         return false;
     }
 
-    public function commit($post_id,$expected,$encoded) {
+    public function commit($post_id,$expected,$encoded,$restore_source = null) {
+        if ($restore_source !== null && (!is_array($restore_source) || array_keys($restore_source) !== ['meta_id','serialized']
+            || !is_int($restore_source['meta_id']) || $restore_source['meta_id'] < 1 || !is_string($restore_source['serialized'])
+            || strlen($restore_source['serialized']) > 2097152)) return new WP_Error('history_invalid', 'Invalid restore source.');
         if (!is_array($expected) || !isset($expected['meta_id'],$expected['meta_value'],$expected['revision'],$expected['revision_id'])
             || !is_string($encoded) || strlen($encoded)>1048576)
             return new WP_Error('layout_invalid','Invalid save.');
@@ -143,6 +233,12 @@ final class Sage_Builder_Layout_Storage {
             $locked = $this->read_rows($tx,$post_id,true);
             if (is_wp_error($locked)) return $locked;
             if ($locked !== $expected) return new WP_Error('layout_conflict','The layout revision changed.');
+            if ($restore_source !== null) {
+                $source = $this->history_row($tx, $post_id, $restore_source['meta_id'], true);
+                if (is_wp_error($source)) return $source;
+                if (!hash_equals($source['serialized'], $restore_source['serialized']))
+                    return new WP_Error('history_conflict','A versão do histórico mudou. Nenhuma restauração realizada.');
+            }
             $engine = $tx->get_row($tx->prepare('SHOW TABLE STATUS WHERE Name = %s',$table),ARRAY_A);
             if (strcasecmp($engine['Engine'] ?? '', 'InnoDB') !== 0)
                 return new WP_Error('layout_storage','The experiment requires InnoDB.');
