@@ -1,8 +1,43 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/class-sql-diagnostic.php';
 
 /** A lost connection must abort the transaction, never retry a write in autocommit. */
 class Sage_Experimental_Transaction_DB extends wpdb {
+    private array $sage_expected_queries = [];
+    private bool $sage_query_rejected = false;
+    private array $sage_rejection_diagnostic = [];
+    public function query($query) {
+        $outer = $this->sage_expected_queries === [];
+        $this->sage_expected_queries[] = is_string($query) ? $this->remove_placeholder_escape($query) : null;
+        if ($outer) add_filter('query', [$this, 'guard_transaction_query'], PHP_INT_MAX);
+        try { return parent::query($query); }
+        finally {
+            array_pop($this->sage_expected_queries);
+            if ($outer) remove_filter('query', [$this, 'guard_transaction_query'], PHP_INT_MAX);
+        }
+    }
+    /** Observers run normally; a changed statement never reaches this transaction. */
+    public function guard_transaction_query($query) {
+        foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS, 16) as $frame) {
+            if (($frame['function'] ?? '') === 'query' && ($frame['object'] ?? null) instanceof wpdb) {
+                if ($frame['object'] !== $this) return $query;
+                break;
+            }
+        }
+        if ($this->sage_expected_queries !== [] && $query === end($this->sage_expected_queries)) return $query;
+        $expected=end($this->sage_expected_queries);
+        // Hosting instrumentation can append inert SQL comments. Restore only the
+        // exact expected command; a rewritten statement still fails closed.
+        $original = Sage_Builder_SQL_Diagnostic::original_if_inert_comment_suffix($expected, $query);
+        if ($original !== null) return $original;
+        $this->sage_rejection_diagnostic=Sage_Builder_SQL_Diagnostic::comparison($expected,$query);
+        $this->sage_query_rejected = true;
+        return ''; // wpdb::query stops before executing an empty filtered query.
+    }
+    public function rejected_query(): bool { return $this->sage_query_rejected; }
+    public function rejection_diagnostic(): array { return $this->sage_rejection_diagnostic; }
+
     public function check_connection($allow_bail = true) { return false; }
     public function close() {
         remove_filter('query', [$this,'remove_placeholder_escape'], 0);
@@ -14,6 +49,8 @@ final class Sage_Builder_Layout_Storage {
     const REVISION_META = '_sage_builder_layout_revision';
     private $db;
     private $connect;
+    private bool $sql_interference = false;
+    private array $sql_diagnostic = [];
 
     public function __construct($db = null, $connect = null) {
         $this->db = $db ?: $GLOBALS['wpdb'];
@@ -144,45 +181,16 @@ final class Sage_Builder_Layout_Storage {
         return is_string($raw) && $raw === $serialized;
     }
 
-    private function has_custom_sql_filters() {
-        $groups = $GLOBALS['wp_filter']['query']->callbacks ?? [];
-        foreach ($groups as $group) {
-            foreach ($group as $entry) {
-                $callback = $entry['function'];
-                // Allow only the explicitly identified Gutenberg query callbacks.
-                // Their SQL-comment queries do not target the Sage layout metadata.
-                if (is_string($callback) && in_array($callback, [
-                    'gutenberg_filter_comment_count_query_exclude_block_comments_7_2',
-                    'gutenberg_exclude_internal_comment_types_from_lastcommentmodified_7_2',
-                ], true)) continue;
-
-                // WordPress.com Atomic hosting adds an SQL diagnostic COMMENT.
-                // Reflection restricts the exception to its known source and lines;
-                // arbitrary Closures remain blocked. No filter is removed or disabled.
-                if ($callback instanceof Closure) {
-                    try {
-                        $where = new ReflectionFunction($callback);
-                        $file = str_replace('\\', '/', (string) $where->getFileName());
-                        if ($file === '/wordpress/mu-plugins/atomic-platform.php'
-                            && $where->getStartLine() === 733
-                            && $where->getEndLine() === 752)
-                            continue;
-                    } catch (ReflectionException $e) {
-                        // Unknown callbacks must fail closed.
-                    }
-                }
-
-                // wpdb::prepare adds the core callback to unescape placeholders.
-                if (!is_array($callback) || !isset($callback[0], $callback[1])
-                    || !is_object($callback[0]) || $callback[1] !== 'remove_placeholder_escape'
-                    || (get_class($callback[0]) !== 'wpdb' && !($callback[0] instanceof Sage_Experimental_Transaction_DB)))
-                    return true;
-            }
-        }
-        return false;
+    public function commit($post_id,$expected,$encoded,$restore_source = null) {
+        $this->sql_interference = false;
+        $this->sql_diagnostic = [];
+        $result = $this->commit_internal($post_id,$expected,$encoded,$restore_source);
+        return $this->sql_interference
+            ? new WP_Error('layout_sql_interference', 'Outro componente alterou uma consulta de salvamento. O resultado não foi confirmado; recarregue o editor e revise a integração antes de repetir.', ['status'=>503,'sql_diagnostic'=>$this->sql_diagnostic])
+            : $result;
     }
 
-    public function commit($post_id,$expected,$encoded,$restore_source = null) {
+    private function commit_internal($post_id,$expected,$encoded,$restore_source = null) {
         if ($restore_source !== null && (!is_array($restore_source) || array_keys($restore_source) !== ['meta_id','serialized']
             || !is_int($restore_source['meta_id']) || $restore_source['meta_id'] < 1 || !is_string($restore_source['serialized'])
             || strlen($restore_source['serialized']) > 2097152)) return new WP_Error('history_invalid', 'Invalid restore source.');
@@ -195,8 +203,8 @@ final class Sage_Builder_Layout_Storage {
         if ($encoded === $expected['meta_value']) return true;
 
         $table = $this->db->postmeta;
-        if (get_class($this->db) !== 'wpdb' || $this->has_custom_sql_filters())
-            return new WP_Error('layout_storage','The experiment requires an unmodified WordPress database connection.');
+        if (get_class($this->db) !== 'wpdb')
+            return new WP_Error('layout_storage_driver','O adaptador de banco ativo não é suportado pelo gravador transacional. Nenhuma alteração realizada.', ['status'=>503]);
         $layout_key = Sage_Page_Builder_Free_Alpha::META;
         $backup_key = Sage_Page_Builder_Free_Alpha::BACKUP_META;
         $previous = $expected['meta_value'];
@@ -219,13 +227,11 @@ final class Sage_Builder_Layout_Storage {
 
         $tx = ($this->connect)();
         $tx->suppress_errors(true);
-        if ($this->has_custom_sql_filters()) {
-            $tx->close();
-            return new WP_Error('layout_storage','A SQL filter can interfere with the transaction.');
-        }
         $new_revision = bin2hex(random_bytes(16));
         $serialized = maybe_serialize($backup);
         if ($tx->query('START TRANSACTION') === false) {
+            $this->sql_interference = $tx instanceof Sage_Experimental_Transaction_DB && $tx->rejected_query();
+            if($this->sql_interference)$this->sql_diagnostic=$tx->rejection_diagnostic();
             $tx->close();
             return new WP_Error('layout_storage','Could not start a transaction.');
         }
@@ -263,6 +269,8 @@ final class Sage_Builder_Layout_Storage {
         } finally {
             // Harmless after a confirmed commit. Rolls back on any early exit or uncertain acknowledgement.
             $tx->query('ROLLBACK');
+            $this->sql_interference = $tx instanceof Sage_Experimental_Transaction_DB && $tx->rejected_query();
+            if($this->sql_interference)$this->sql_diagnostic=$tx->rejection_diagnostic();
             $tx->close();
         }
 

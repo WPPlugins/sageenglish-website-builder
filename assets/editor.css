@@ -52,7 +52,7 @@
 .sage-layout-quick input[type=checkbox]{width:auto;flex-shrink:0;}
 
 /* 1.4.2 - match the published layout in the editing preview */
-.sage-preview-columns.sage-equal-buttons>.sage-preview-column{display:flex;flex-direction:column;min-height:100%}
+.sage-preview-columns.sage-equal-buttons>.sage-preview-column{display:flex;flex-direction:column;min-height:0}
 .sage-preview-columns.sage-equal-buttons>.sage-preview-column>.sage-inner-preview:last-of-type:has(.sage-preview-button){margin-top:auto!important}
 
 /* 1.5.0 — controles de espaçamento independentes */
@@ -1545,3 +1545,10 @@ a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-
 
 /* Keyboard and touch ordering controls share the existing card toolbar. */
 .sage-block-label{flex-wrap:wrap}.sage-block:focus-visible{outline:3px solid #2271b1;outline-offset:3px}
+
+/* 0.5.0.85: match published flex border boxes, including unequal padding/borders. */
+.sage-preview-columns.sage-container-flex>.sage-preview-column{
+ box-sizing:border-box;
+ flex:0 1 calc((100% - var(--sage-columns-gap,20px) * (var(--sage-container-columns,2) - 1)) * var(--sage-column-share,.5))!important;
+}
+.sage-device-mobile .sage-preview-columns.sage-container-flex:not(.sage-keep-mobile)>.sage-preview-column{flex:0 1 auto!important}

@@ -1,2734 +1,2244 @@
-# Source-aligned local homologation catalog; coverage is inventoried.
+# Sage Page Builder translation catalog
 msgid ""
-msgstr "Project-Id-Version: Sage Page Builder Missions 08 09 10 local alpha\nLanguage: \nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\nX-Domain: sageenglish-website-builder\n"
+msgstr "Project-Id-Version: Sage Page Builder 0.5.0.87\nLanguage: \nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\nX-Domain: sageenglish-website-builder\n"
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/heading"
 msgid "Título"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/text"
 msgid "Texto"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/button"
 msgid "Botão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/image"
 msgid "Imagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/gallery"
 msgid "Galeria"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/divider"
 msgid "Divisor"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/spacer"
 msgid "Espaço"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/columns"
 msgid "Contêiner / Colunas"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/grid"
 msgid "Grade Profissional"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/video"
 msgid "Vídeo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/audio"
 msgid "Áudio"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/iconbox"
 msgid "Caixa de ícone"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/iconlist"
 msgid "Lista de ícones"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/socialicons"
 msgid "Ícones sociais"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/sidebar_drawer"
 msgid "Sidebar Recolhível"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/starrating"
 msgid "Avaliação por Estrelas"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/imagecompare"
 msgid "Comparação de Imagens"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/simpletable"
 msgid "Tabela Simples"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/blockquote"
 msgid "Citações"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/breadcrumbs"
 msgid "Breadcrumbs"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/sitelogo"
 msgid "Logotipo do Site"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/locationmap"
 msgid "Mapa de Localização"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/businesshours"
 msgid "Horário de Funcionamento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/contactcard"
 msgid "Cartão de Contato"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/backtotop"
 msgid "Voltar ao Topo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/sectionanchor"
 msgid "Marcador de Âncora"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/eventcard"
 msgid "Cartão de Evento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/printpage"
 msgid "Imprimir Página"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/sectionindex"
 msgid "Índice de Navegação"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/simplefaq"
 msgid "Perguntas Frequentes Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/noticebox"
 msgid "Aviso Informativo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/teamprofile"
 msgid "Perfil de Equipe Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/simplesteps"
 msgid "Passo a Passo Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/filedownload"
 msgid "Arquivo para Download Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget:free/codesnippet"
 msgid "Bloco de Código Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Posição da imagem (ajuste fino)"
 msgid "Posição da imagem (ajuste fino)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para esquerda"
 msgid "Mover para esquerda"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para direita"
 msgid "Mover para direita"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para cima"
 msgid "Mover para cima"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para baixo"
 msgid "Mover para baixo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Horizontal (px)"
 msgid "Horizontal (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Vertical (px)"
 msgid "Vertical (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Restaurar posição"
 msgid "Restaurar posição"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Voltar à lista"
 msgid "Voltar à lista"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Link da imagem (URL de destino)"
 msgid "Link da imagem (URL de destino)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:rascunho ou página de testes"
 msgid "rascunho ou página de testes"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Rascunho criado!"
 msgid "Rascunho criado!"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salvar no Sage Builder"
 msgid "Salvar no Sage Builder"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Pré-visualizar página no site"
 msgid "Pré-visualizar página no site"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Abrir no WordPress para publicar"
 msgid "Abrir no WordPress para publicar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Crie uma nova página de teste. Suas páginas existentes, feitas no Elementor, não serão alteradas."
 msgid "Crie uma nova página de teste. Suas páginas existentes, feitas no Elementor, não serão alteradas."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Título da nova página"
 msgid "Título da nova página"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Criar página de teste"
 msgid "Criar página de teste"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Páginas do Sage Builder"
 msgid "Páginas do Sage Builder"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout salvo no WordPress. Confira se a ordem foi mantida após F5."
 msgid "Layout salvo no WordPress. Confira se a ordem foi mantida após F5."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Esta página não pertence ao Sage Builder."
 msgid "Esta página não pertence ao Sage Builder."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Elementos"
 msgid "Elementos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Voltar aos elementos"
 msgid "Voltar aos elementos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Editar elemento"
 msgid "Editar elemento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Pesquisar elemento..."
 msgid "Pesquisar elemento..."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Escolha um bloco para inserir na página."
 msgid "Escolha um bloco para inserir na página."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:ESTRUTURA"
 msgid "ESTRUTURA"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:CONTEÚDO"
 msgid "CONTEÚDO"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:MÍDIA"
 msgid "MÍDIA"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:AVANÇADO"
 msgid "AVANÇADO"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estrutura"
 msgid "Estrutura"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Conteúdo"
 msgid "Conteúdo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estilo"
 msgid "Estilo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Avançado"
 msgid "Avançado"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Título"
 msgid "Título"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Texto"
 msgid "Texto"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Botão"
 msgid "Botão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Imagem"
 msgid "Imagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Galeria"
 msgid "Galeria"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Selecionar imagens"
 msgid "Selecionar imagens"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Colunas da galeria"
 msgid "Colunas da galeria"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Limpar galeria"
 msgid "Limpar galeria"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Vídeo"
 msgid "Vídeo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Áudio"
 msgid "Áudio"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Espaço"
 msgid "Espaço"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Colunas"
 msgid "Colunas"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:HTML Personalizado"
 msgid "HTML Personalizado"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prévia da página"
 msgid "Prévia da página"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Solte aqui para colocar no fim da página"
 msgid "Solte aqui para colocar no fim da página"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Duplicar trecho"
 msgid "Duplicar trecho"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salvar modelo"
 msgid "Salvar modelo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Meus modelos"
 msgid "Meus modelos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca de blocos"
 msgid "Biblioteca de blocos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Desfazer"
 msgid "Desfazer"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Refazer"
 msgid "Refazer"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Computador"
 msgid "Computador"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Celular"
 msgid "Celular"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir"
 msgid "Excluir"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Duplicar"
 msgid "Duplicar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor do texto (ex.: #222222)"
 msgid "Cor do texto (ex.: #222222)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor de fundo"
 msgid "Cor de fundo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Gradiente de fundo (opcional)"
 msgid "Gradiente de fundo (opcional)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor inicial do gradiente"
 msgid "Cor inicial do gradiente"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor final do gradiente"
 msgid "Cor final do gradiente"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Direção do gradiente"
 msgid "Direção do gradiente"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Remover gradiente"
 msgid "Remover gradiente"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor da borda"
 msgid "Cor da borda"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Largura da borda (0–12 px)"
 msgid "Largura da borda (0–12 px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Espaçamento interno geral (px)"
 msgid "Espaçamento interno geral (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Margem externa geral (px)"
 msgid "Margem externa geral (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Espaçamento interno por lado"
 msgid "Espaçamento interno por lado"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Margem externa por lado"
 msgid "Margem externa por lado"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cima"
 msgid "Cima"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Baixo"
 msgid "Baixo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Esquerda"
 msgid "Esquerda"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Direita"
 msgid "Direita"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Geral"
 msgid "Geral"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Opcional: personalize cada lado. Deixe em branco para usar a medida geral."
 msgid "Opcional: personalize cada lado. Deixe em branco para usar a medida geral."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:URL da mídia (YouTube/Vimeo/MP4 ou MP3)"
 msgid "URL da mídia (YouTube/Vimeo/MP4 ou MP3)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Título acessível"
 msgid "Título acessível"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Largura do player (%)"
 msgid "Largura do player (%)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca de mídia"
 msgid "Biblioteca de mídia"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca"
 msgid "Biblioteca"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Largura da imagem (%)"
 msgid "Largura da imagem (%)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Alinhamento da imagem"
 msgid "Alinhamento da imagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Centro"
 msgid "Centro"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Remover"
 msgid "Remover"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Tipografia"
 msgid "Tipografia"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Itálico"
 msgid "Itálico"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Largura do elemento (%)"
 msgid "Largura do elemento (%)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Imagem de fundo"
 msgid "Imagem de fundo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:URL da imagem de fundo"
 msgid "URL da imagem de fundo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Segurança do layout — v1.6.5"
 msgid "Segurança do layout — v1.6.5"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Exportar layout JSON"
 msgid "Exportar layout JSON"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Importar layout"
 msgid "Importar layout"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Verificar arquivo"
 msgid "Verificar arquivo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Confirmar importação com backup"
 msgid "Confirmar importação com backup"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Histórico automático (até 20 versões)"
 msgid "Histórico automático (até 20 versões)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Restaurar esta versão"
 msgid "Restaurar esta versão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nenhum backup automático ainda. Um backup é criado antes de cada alteração do layout."
 msgid "Nenhum backup automático ainda. Um backup é criado antes de cada alteração do layout."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O arquivo será verificado antes de habilitar a confirmação. Limite: 1 MB. Importar substitui o layout desta página, após backup."
 msgid "O arquivo será verificado antes de habilitar a confirmação. Limite: 1 MB. Importar substitui o layout desta página, após backup."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Shortcode"
 msgid "Shortcode"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Playlist"
 msgid "Playlist"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Sanfona"
 msgid "Sanfona"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Abas"
 msgid "Abas"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Divisor"
 msgid "Divisor"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Caixa de ícone"
 msgid "Caixa de ícone"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Contador"
 msgid "Contador"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Chamada à ação"
 msgid "Chamada à ação"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Depoimento"
 msgid "Depoimento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Barra de progresso"
 msgid "Barra de progresso"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Tabela de preços"
 msgid "Tabela de preços"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Lista de ícones"
 msgid "Lista de ícones"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Ícones sociais"
 msgid "Ícones sociais"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Caixa de aviso"
 msgid "Caixa de aviso"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mensagem"
 msgid "Mensagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Tipo de aviso"
 msgid "Tipo de aviso"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Informação"
 msgid "Informação"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Sucesso"
 msgid "Sucesso"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Atenção"
 msgid "Atenção"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Erro"
 msgid "Erro"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor dos ícones"
 msgid "Cor dos ícones"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicione um endereço de rede social no painel."
 msgid "Adicione um endereço de rede social no painel."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Itens (um por linha)"
 msgid "Itens (um por linha)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor do ícone"
 msgid "Cor do ícone"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nome do plano"
 msgid "Nome do plano"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Preço"
 msgid "Preço"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Período"
 msgid "Período"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Benefícios (um por linha)"
 msgid "Benefícios (um por linha)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Destacar plano"
 msgid "Destacar plano"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Percentual (0–100)"
 msgid "Percentual (0–100)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor da barra (ex.: #2563eb)"
 msgid "Cor da barra (ex.: #2563eb)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nome"
 msgid "Nome"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cargo ou descrição"
 msgid "Cargo ou descrição"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estrelas (1–5)"
 msgid "Estrelas (1–5)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Texto do botão"
 msgid "Texto do botão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:URL do botão"
 msgid "URL do botão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Número inicial"
 msgid "Número inicial"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Número final"
 msgid "Número final"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Duração (segundos)"
 msgid "Duração (segundos)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prefixo"
 msgid "Prefixo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Sufixo"
 msgid "Sufixo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Legenda"
 msgid "Legenda"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Ícone"
 msgid "Ícone"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Descrição"
 msgid "Descrição"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Seu título"
 msgid "Seu título"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Sua descrição aqui."
 msgid "Sua descrição aqui."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Espessura (px)"
 msgid "Espessura (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Largura (%)"
 msgid "Largura (%)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor da linha"
 msgid "Cor da linha"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Aba"
 msgid "Aba"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Título da aba"
 msgid "Título da aba"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Remover aba"
 msgid "Remover aba"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicionar aba"
 msgid "Adicionar aba"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nova aba"
 msgid "Nova aba"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Novo conteúdo"
 msgid "Novo conteúdo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Pergunta"
 msgid "Pergunta"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Resposta"
 msgid "Resposta"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Remover item"
 msgid "Remover item"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicionar pergunta"
 msgid "Adicionar pergunta"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nova pergunta"
 msgid "Nova pergunta"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nova resposta"
 msgid "Nova resposta"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Tablet"
 msgid "Tablet"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor da borda (px)"
 msgid "Cor da borda (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Selecionar imagem"
 msgid "Selecionar imagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca indisponível"
 msgid "Biblioteca indisponível"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Usar um shortcode registrado, por exemplo [sage_playlist id=\"44561\"]. O player será exibido na página publicada."
 msgid "Usar um shortcode registrado, por exemplo [sage_playlist id=\"44561\"]. O player será exibido na página publicada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Use um shortcode registrado, por exemplo [sage_playlist id=\"44561\"]. O player será exibido na página publicada."
 msgid "Use um shortcode registrado, por exemplo [sage_playlist id=\"44561\"]. O player será exibido na página publicada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Arraste os elementos entre colunas ou seções; ajuste as larguras pela divisória na prévia de computador. Salve para guardar. Prévia de celular é aproximada."
 msgid "Arraste os elementos entre colunas ou seções; ajuste as larguras pela divisória na prévia de computador. Salve para guardar. Prévia de celular é aproximada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:⧉ Duplicar trecho"
 msgid "⧉ Duplicar trecho"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:♡ Salvar modelo"
 msgid "♡ Salvar modelo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:▤ Meus modelos"
 msgid "▤ Meus modelos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:▦ Biblioteca de blocos"
 msgid "▦ Biblioteca de blocos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:↶ Desfazer"
 msgid "↶ Desfazer"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:↷ Refazer"
 msgid "↷ Refazer"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:SAGE  •  Elementos"
 msgid "SAGE  •  Elementos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca de blocos Sage"
 msgid "Biblioteca de blocos Sage"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Meus modelos salvos"
 msgid "Meus modelos salvos"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Copiar vários elementos consecutivos, com conteúdos e estilos, logo abaixo dos originais"
 msgid "Copiar vários elementos consecutivos, com conteúdos e estilos, logo abaixo dos originais"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Pesquisar elemento…"
 msgid "Pesquisar elemento…"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Pesquisar elemento"
 msgid "Pesquisar elemento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nenhum elemento encontrado."
 msgid "Nenhum elemento encontrado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Arrastar"
 msgid "Arrastar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Trecho duplicado. Confira a cópia e clique em Salvar no Sage Builder para gravar."
 msgid "Trecho duplicado. Confira a cópia e clique em Salvar no Sage Builder para gravar."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Nenhum modelo salvo ainda."
 msgid "Nenhum modelo salvo ainda."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Minha página de teste"
 msgid "Minha página de teste"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:← Voltar à lista"
 msgid "← Voltar à lista"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:Sem permissão."
 msgid "Sem permissão."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:Página inválida ou sem permissão."
 msgid "Página inválida ou sem permissão."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:Esta página não foi criada no Sage Builder."
 msgid "Esta página não foi criada no Sage Builder."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:Informe o título da página."
 msgid "Informe o título da página."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:Título inválido."
 msgid "Título inválido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:A integridade da versão do histórico não pôde ser confirmada."
 msgid "A integridade da versão do histórico não pôde ser confirmada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:Registro do histórico inválido."
 msgid "Registro do histórico inválido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-message:O layout mudou desde a verificação. Nenhuma alteração realizada."
 msgid "O layout mudou desde a verificação. Nenhuma alteração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Página não autorizada."
 msgid "Página não autorizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Layout inválido; exportação cancelada."
 msgid "Layout inválido; exportação cancelada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Envelope de salvamento inválido."
 msgid "Envelope de salvamento inválido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Protocolos de salvamento incompatíveis."
 msgid "Protocolos de salvamento incompatíveis."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Layout salvo inválido. Nenhuma alteração realizada."
 msgid "Layout salvo inválido. Nenhuma alteração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:O layout mudou em outra edição. Recarregue e compare antes de salvar. Nada foi sobrescrito por esta tentativa."
 msgid "O layout mudou em outra edição. Recarregue e compare antes de salvar. Nada foi sobrescrito por esta tentativa."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Confirmação expirada ou inválida. Envie o arquivo novamente."
 msgid "Confirmação expirada ou inválida. Envie o arquivo novamente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Importação de layouts mistos Free + Pro indisponível. Nada foi modificado."
 msgid "Importação de layouts mistos Free + Pro indisponível. Nada foi modificado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Importação concluída. Backup anterior preservado."
 msgid "Importação concluída. Backup anterior preservado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:O layout ou a identificação da versão mudou. Verifique o histórico novamente. Nenhuma restauração realizada."
 msgid "O layout ou a identificação da versão mudou. Verifique o histórico novamente. Nenhuma restauração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Não foi possível preparar a conferência. Nenhuma restauração realizada."
 msgid "Não foi possível preparar a conferência. Nenhuma restauração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Versão verificada. Confira os dados selecionados antes de confirmar a restauração."
 msgid "Versão verificada. Confira os dados selecionados antes de confirmar a restauração."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Conferência expirada ou substituída. Nenhuma alteração no layout."
 msgid "Conferência expirada ou substituída. Nenhuma alteração no layout."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Restauração cancelada. Nenhuma alteração no layout ou no histórico."
 msgid "Restauração cancelada. Nenhuma alteração no layout ou no histórico."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Conferência expirada ou inválida. Selecione e confira a versão novamente."
 msgid "Conferência expirada ou inválida. Selecione e confira a versão novamente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:A versão do histórico mudou após a conferência. Nenhuma restauração realizada."
 msgid "A versão do histórico mudou após a conferência. Nenhuma restauração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:O layout mudou após a conferência. Nenhuma restauração realizada."
 msgid "O layout mudou após a conferência. Nenhuma restauração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:O layout já é idêntico à versão selecionada. Nenhuma gravação realizada."
 msgid "O layout já é idêntico à versão selecionada. Nenhuma gravação realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Backup restaurado e conferido. A versão anterior também foi preservada em um novo backup."
 msgid "Backup restaurado e conferido. A versão anterior também foi preservada em um novo backup."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Conferir versão antes de restaurar"
 msgid "Conferir versão antes de restaurar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Conferir versão do histórico"
 msgid "Conferir versão do histórico"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Confirmar restauração com backup"
 msgid "Confirmar restauração com backup"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:Cancelar restauração"
 msgid "Cancelar restauração"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra:✓ Salvamento confirmado: o layout armazenado no WordPress corresponde ao último salvamento verificado, com "
 msgid "✓ Salvamento confirmado: o layout armazenado no WordPress corresponde ao último salvamento verificado, com "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "runtime-extra: bloco(s). Esta confirmação permanece visível ao reabrir o editor. Não verifica plugins externos nem a página publicada."
 msgid " bloco(s). Esta confirmação permanece visível ao reabrir o editor. Não verifica plugins externos nem a página publicada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/heading"
 msgid "Criar títulos de seção."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/text"
 msgid "Escrever e formatar parágrafos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/button"
 msgid "Adicionar uma chamada com link."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/image"
 msgid "Selecionar imagem e texto alternativo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/gallery"
 msgid "Organizar várias imagens."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/divider"
 msgid "Separar seções com uma linha."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/spacer"
 msgid "Ajustar o espaço entre elementos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/columns"
 msgid "Distribuir conteúdo em colunas."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/grid"
 msgid "Organizar conteúdo numa grade."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/video"
 msgid "Inserir um vídeo com origem compatível."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/audio"
 msgid "Apresentar um arquivo de áudio."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/iconbox"
 msgid "Destacar uma ideia com ícone."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/iconlist"
 msgid "Organizar informações com ícones."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/socialicons"
 msgid "Apontar para perfis sociais."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/sidebar_drawer"
 msgid "Configurar conteúdo de uma gaveta lateral."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/starrating"
 msgid "Exibir uma avaliação informada pelo editor."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/imagecompare"
 msgid "Comparar duas imagens."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/simpletable"
 msgid "Apresentar dados tabulares simples."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/blockquote"
 msgid "Destacar uma citação e sua autoria."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/breadcrumbs"
 msgid "Exibir navegação de localização."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/sitelogo"
 msgid "Apresentar o logotipo do site."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/locationmap"
 msgid "Apresentar localização em mapa incorporado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/businesshours"
 msgid "Informar horários de funcionamento."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/contactcard"
 msgid "Apresentar informações de contato."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/backtotop"
 msgid "Oferecer retorno ao início da página."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/sectionanchor"
 msgid "Definir destino para navegação interna."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/eventcard"
 msgid "Apresentar informações de um evento."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/printpage"
 msgid "Oferecer comando de impressão."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/sectionindex"
 msgid "Organizar links de navegação interna."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/simplefaq"
 msgid "Organizar perguntas e respostas."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/noticebox"
 msgid "Destacar uma mensagem informativa."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/teamprofile"
 msgid "Apresentar um integrante da equipe."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/simplesteps"
 msgid "Apresentar uma sequência de instruções."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/filedownload"
 msgid "Disponibilizar link para um arquivo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "widget-description:free/codesnippet"
 msgid "Apresentar código como conteúdo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Rótulo"
 msgid "Rótulo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor"
 msgid "Cor"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Tamanho (px)"
 msgid "Tamanho (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor de destaque"
 msgid "Cor de destaque"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Posição"
 msgid "Posição"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Acima"
 msgid "Acima"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Abaixo"
 msgid "Abaixo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Alinhamento"
 msgid "Alinhamento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicionar slide"
 msgid "Adicionar slide"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:URL da imagem"
 msgid "URL da imagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Texto alternativo"
 msgid "Texto alternativo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Anterior"
 msgid "Anterior"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Próximo"
 msgid "Próximo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Reprodução automática"
 msgid "Reprodução automática"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Fechar"
 msgid "Fechar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Moeda"
 msgid "Moeda"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Link"
 msgid "Link"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Iniciar aberto"
 msgid "Iniciar aberto"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Fonte"
 msgid "Fonte"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Peso da fonte"
 msgid "Peso da fonte"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor do número"
 msgid "Cor do número"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cor do rótulo"
 msgid "Cor do rótulo"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Conteúdo da dica"
 msgid "Conteúdo da dica"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Campos inválidos."
 msgid "Campos inválidos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Dados inválidos."
 msgid "Dados inválidos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Arredondamento (px)"
 msgid "Arredondamento (px)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicionar ponto"
 msgid "Adicionar ponto"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Texto da frente"
 msgid "Texto da frente"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Texto do verso"
 msgid "Texto do verso"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:A preferência de idioma será aplicada às mensagens do servidor na próxima requisição."
 msgid "A preferência de idioma será aplicada às mensagens do servidor na próxima requisição."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível guardar a preferência no servidor. A interface local continua traduzida."
 msgid "Não foi possível guardar a preferência no servidor. A interface local continua traduzida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível inicializar o editor: "
 msgid "Não foi possível inicializar o editor: "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout inválido no banco de dados. Salvamento bloqueado para proteger os blocos."
 msgid "Layout inválido no banco de dados. Salvamento bloqueado para proteger os blocos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:ATENÇÃO: JSON armazenado inválido. Não salve: procure uma cópia de segurança."
 msgid "ATENÇÃO: JSON armazenado inválido. Não salve: procure uma cópia de segurança."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca de mídia indisponível. Cole a URL da imagem no campo acima."
 msgid "Biblioteca de mídia indisponível. Cole a URL da imagem no campo acima."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salve ou desfaça as alterações pendentes antes de editar este widget Pro."
 msgid "Salve ou desfaça as alterações pendentes antes de editar este widget Pro."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salve ou desfaça a edição antes de duplicar este widget."
 msgid "Salve ou desfaça a edição antes de duplicar este widget."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Limite de elementos ou operações atingido."
 msgid "Limite de elementos ou operações atingido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Limite de operações atingido."
 msgid "Limite de operações atingido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salve ou desfaça as outras alterações antes de operar nesta célula."
 msgid "Salve ou desfaça as outras alterações antes de operar nesta célula."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Limite de 150 operações de Tabela de Preços por salvamento atingido."
 msgid "Limite de 150 operações de Tabela de Preços por salvamento atingido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:A coluna de destino já tem 25 elementos."
 msgid "A coluna de destino já tem 25 elementos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:✓ Nenhuma alteração pendente no layout."
 msgid "✓ Nenhuma alteração pendente no layout."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Auditar mídias do layout"
 msgid "Auditar mídias do layout"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prévia de recuperação (sem aplicar)"
 msgid "Prévia de recuperação (sem aplicar)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Selecione o arquivo JSON para visualizar o resultado. Nenhum dado será aplicado ou salvo."
 msgid "Selecione o arquivo JSON para visualizar o resultado. Nenhum dado será aplicado ou salvo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout do banco inválido; recuperação indisponível."
 msgid "Layout do banco inválido; recuperação indisponível."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Arquivo não é um backup Sage reconhecido."
 msgid "Arquivo não é um backup Sage reconhecido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Backup de outra página: recuperação bloqueada."
 msgid "Backup de outra página: recuperação bloqueada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estrutura inválida."
 msgid "Estrutura inválida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Os tipos e quantidades coincidem, mas há diferenças no conteúdo ou na ordem. "
 msgid "Os tipos e quantidades coincidem, mas há diferenças no conteúdo ou na ordem. "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Atenção: "
 msgid "Atenção: "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Restaurar backup no editor (com confirmação)"
 msgid "Restaurar backup no editor (com confirmação)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout original inválido; restauração bloqueada."
 msgid "Layout original inválido; restauração bloqueada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Este arquivo não é um backup Sage reconhecido."
 msgid "Este arquivo não é um backup Sage reconhecido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Backup pertence a outra página. Restauração bloqueada."
 msgid "Backup pertence a outra página. Restauração bloqueada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estrutura de blocos inválida."
 msgid "Estrutura de blocos inválida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:✓ Backup idêntico ao editor. Nada para restaurar; nenhuma alteração foi feita."
 msgid "✓ Backup idêntico ao editor. Nada para restaurar; nenhuma alteração foi feita."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:A estrutura é semelhante, mas há diferenças no conteúdo."
 msgid "A estrutura é semelhante, mas há diferenças no conteúdo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Restauração cancelada. "
 msgid "Restauração cancelada. "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui: Nenhuma alteração foi feita."
 msgid " Nenhuma alteração foi feita."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:✓ Restauração no editor concluída. "
 msgid "✓ Restauração no editor concluída. "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout original inválido; comparação indisponível."
 msgid "Layout original inválido; comparação indisponível."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Backup pertence a outra página. Nenhum dado foi alterado."
 msgid "Backup pertence a outra página. Nenhum dado foi alterado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Atenção: backup válido da mesma página, mas diferente do layout aberto. Nenhum dado foi alterado."
 msgid "Atenção: backup válido da mesma página, mas diferente do layout aberto. Nenhum dado foi alterado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout original inválido. Backup interrompido para evitar uma cópia enganosa."
 msgid "Layout original inválido. Backup interrompido para evitar uma cópia enganosa."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Formulário de edição não identificado."
 msgid "Formulário de edição não identificado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:ID da página inválido."
 msgid "ID da página inválido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estrutura inválida. Nenhum backup foi gerado."
 msgid "Estrutura inválida. Nenhum backup foi gerado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O layout original é inválido. Não salve."
 msgid "O layout original é inválido. Não salve."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O formulário não usa POST."
 msgid "O formulário não usa POST."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Ação de salvamento não identificada."
 msgid "Ação de salvamento não identificada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:ID da página ausente ou inválido."
 msgid "ID da página ausente ou inválido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Token de segurança ausente."
 msgid "Token de segurança ausente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O layout carregado do banco de dados é inválido. Não salve."
 msgid "O layout carregado do banco de dados é inválido. Não salve."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O layout não é uma lista de blocos."
 msgid "O layout não é uma lista de blocos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mais de 150 blocos no nível principal."
 msgid "Mais de 150 blocos no nível principal."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Há um bloco com estrutura inválida."
 msgid "Há um bloco com estrutura inválida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Token de segurança do WordPress ausente."
 msgid "Token de segurança do WordPress ausente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:ID da página ausente."
 msgid "ID da página ausente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Ordem alterada no editor. Clique em Salvar no Sage Builder e aguarde a confirmação do WordPress."
 msgid "Ordem alterada no editor. Clique em Salvar no Sage Builder e aguarde a confirmação do WordPress."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Há um rascunho do último envio neste navegador. Você pode recuperá-lo sem gravar no WordPress."
 msgid "Há um rascunho do último envio neste navegador. Você pode recuperá-lo sem gravar no WordPress."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Há um rascunho do último envio, mas a versão salva mudou. Exporte-o para comparar; a recuperação direta foi bloqueada."
 msgid "Há um rascunho do último envio, mas a versão salva mudou. Exporte-o para comparar; a recuperação direta foi bloqueada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível recuperar este rascunho. Exporte-o para conferir os dados."
 msgid "Não foi possível recuperar este rascunho. Exporte-o para conferir os dados."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salvamento Pro indisponível. Recarregue o editor."
 msgid "Salvamento Pro indisponível. Recarregue o editor."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Versão original do layout ausente. Recarregue o editor."
 msgid "Versão original do layout ausente. Recarregue o editor."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout original inválido. Salvamento bloqueado."
 msgid "Layout original inválido. Salvamento bloqueado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estrutura do layout inválida."
 msgid "Estrutura do layout inválida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Formulário de salvamento inesperado."
 msgid "Formulário de salvamento inesperado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Identificação da página ausente."
 msgid "Identificação da página ausente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível guardar o rascunho de recuperação neste navegador. Preserve ou exporte seu layout antes de tentar novamente."
 msgid "Não foi possível guardar o rascunho de recuperação neste navegador. Preserve ou exporte seu layout antes de tentar novamente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicione ao menos uma imagem válida ou exclua a Galeria de Imagens Pro vazia."
 msgid "Adicione ao menos uma imagem válida ou exclua a Galeria de Imagens Pro vazia."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Operações Pro em células exigem um salvamento separado de outras alterações no layout."
 msgid "Operações Pro em células exigem um salvamento separado de outras alterações no layout."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui: O layout não foi enviado."
 msgid " O layout não foi enviado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Limite de 25 elementos por célula atingido."
 msgid "Limite de 25 elementos por célula atingido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Serviço indisponível"
 msgid "Serviço indisponível"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível concluir"
 msgid "Não foi possível concluir"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Você ainda não salvou modelos."
 msgid "Você ainda não salvou modelos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Digite um número inteiro válido."
 msgid "Digite um número inteiro válido."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O primeiro elemento não existe."
 msgid "O primeiro elemento não existe."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O último elemento deve ser igual ou posterior ao primeiro."
 msgid "O último elemento deve ser igual ou posterior ao primeiro."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Duplique os widgets Pro pelo cartão para preservar seus dados."
 msgid "Duplique os widgets Pro pelo cartão para preservar seus dados."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Este elemento está reservado para outra edição do Sage Page Builder."
 msgid "Este elemento está reservado para outra edição do Sage Page Builder."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prévia responsiva"
 msgid "Prévia responsiva"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prévia rápida sem salvar"
 msgid "Prévia rápida sem salvar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:◉ Prévia rápida (sem salvar)"
 msgid "◉ Prévia rápida (sem salvar)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:PRÉVIA RÁPIDA DO SAGE — NÃO É A PÁGINA PUBLICADA · alterações não salvas incluídas"
 msgid "PRÉVIA RÁPIDA DO SAGE — NÃO É A PÁGINA PUBLICADA · alterações não salvas incluídas"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Fechar prévia"
 msgid "Fechar prévia"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Conteúdo da prévia"
 msgid "Conteúdo da prévia"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Visualização interna do Sage. Nenhum bloco será salvo ou publicado nesta janela."
 msgid "Visualização interna do Sage. Nenhum bloco será salvo ou publicado nesta janela."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Inserir Pro no nível principal"
 msgid "Inserir Pro no nível principal"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Widget legado disponível somente para visualização na edição Free"
 msgid "Widget legado disponível somente para visualização na edição Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Widget legado protegido contra exclusão acidental no editor Free"
 msgid "Widget legado protegido contra exclusão acidental no editor Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:versão atual"
 msgid "versão atual"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Alterações locais. Clique em Salvar para gravar e confirmar no WordPress."
 msgid "Alterações locais. Clique em Salvar para gravar e confirmar no WordPress."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prévia local: salvamento Pro indisponível."
 msgid "Prévia local: salvamento Pro indisponível."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Controles Pro indisponíveis. Os dados foram preservados."
 msgid "Controles Pro indisponíveis. Os dados foram preservados."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível obter a URL do arquivo."
 msgid "Não foi possível obter a URL do arquivo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca indisponível. Informe a URL da imagem manualmente."
 msgid "Biblioteca indisponível. Informe a URL da imagem manualmente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Imagem selecionada. Você pode substituí-la."
 msgid "Imagem selecionada. Você pode substituí-la."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Abrindo a biblioteca de mídia do WordPress..."
 msgid "Abrindo a biblioteca de mídia do WordPress..."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca do WordPress indisponível. Atualize o editor (Ctrl+F5) e tente novamente."
 msgid "Biblioteca do WordPress indisponível. Atualize o editor (Ctrl+F5) e tente novamente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca de mídia do WordPress — escolher imagem"
 msgid "Biblioteca de mídia do WordPress — escolher imagem"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível abrir a biblioteca: "
 msgid "Não foi possível abrir a biblioteca: "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Abrindo biblioteca de mídia..."
 msgid "Abrindo biblioteca de mídia..."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca de mídia indisponível nesta tela. Utilize a opção de URLs abaixo."
 msgid "Biblioteca de mídia indisponível nesta tela. Utilize a opção de URLs abaixo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:GALERIA — selecione várias imagens"
 msgid "GALERIA — selecione várias imagens"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Adicionar imagens à galeria"
 msgid "Adicionar imagens à galeria"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível ler as imagens selecionadas: "
 msgid "Não foi possível ler as imagens selecionadas: "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Na janela GALERIA, clique em várias imagens e depois em Adicionar imagens à galeria."
 msgid "Na janela GALERIA, clique em várias imagens e depois em Adicionar imagens à galeria."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:URLs de imagens (uma por linha — alternativa à biblioteca)"
 msgid "URLs de imagens (uma por linha — alternativa à biblioteca)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cada URL deve começar com https:// ou http://."
 msgid "Cada URL deve começar com https:// ou http://."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Remova os widgets Pro das colunas afetadas antes de reduzir o contêiner."
 msgid "Remova os widgets Pro das colunas afetadas antes de reduzir o contêiner."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:A última coluna restante excederia 25 elementos. Mova alguns elementos para outro contêiner antes de reduzir."
 msgid "A última coluna restante excederia 25 elementos. Mova alguns elementos para outro contêiner antes de reduzir."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Remova os widgets Pro das células afetadas antes de reduzir a grade."
 msgid "Remova os widgets Pro das células afetadas antes de reduzir a grade."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O contêiner aceita no máximo seis colunas."
 msgid "O contêiner aceita no máximo seis colunas."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O contêiner precisa ter pelo menos uma coluna"
 msgid "O contêiner precisa ter pelo menos uma coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O contêiner precisa manter pelo menos uma coluna."
 msgid "O contêiner precisa manter pelo menos uma coluna."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Widget legado Pro protegido contra exclusão no Free"
 msgid "Widget legado Pro protegido contra exclusão no Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Configurações do elemento"
 msgid "Configurações do elemento"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Elementos e configurações"
 msgid "Elementos e configurações"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Avaliação por Estrelas?"
 msgid "Excluir esta Avaliação por Estrelas?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Citação Pro?"
 msgid "Excluir esta Citação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Selo de Confiança Pro?"
 msgid "Excluir este Selo de Confiança Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Cartão Informativo Pro?"
 msgid "Excluir este Cartão Informativo Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Variação Percentual Pro?"
 msgid "Excluir esta Variação Percentual Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Semáforo de Status Pro?"
 msgid "Excluir este Semáforo de Status Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Satisfação do Cliente Pro?"
 msgid "Excluir este Satisfação do Cliente Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Nível de Bateria Pro?"
 msgid "Excluir este Nível de Bateria Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Avaliação por Corações Pro?"
 msgid "Excluir esta Avaliação por Corações Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Indicador de Ocupação Pro?"
 msgid "Excluir este Indicador de Ocupação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Velocímetro Pro?"
 msgid "Excluir este Velocímetro Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Classificação por Medalhas Pro?"
 msgid "Excluir esta Classificação por Medalhas Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Disponibilidade de Serviço Pro?"
 msgid "Excluir esta Disponibilidade de Serviço Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Aprovação Pro?"
 msgid "Excluir este Status de Aprovação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Verificação Pro?"
 msgid "Excluir este Status de Verificação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Conexão Pro?"
 msgid "Excluir este Status de Conexão Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Manutenção Pro?"
 msgid "Excluir este Status de Manutenção Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Publicação Pro?"
 msgid "Excluir este Status de Publicação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Sincronização Pro?"
 msgid "Excluir este Status de Sincronização Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Implantação Pro?"
 msgid "Excluir este Status de Implantação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Homologação Pro?"
 msgid "Excluir este Status de Homologação Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Revisão Pro?"
 msgid "Excluir este Status de Revisão Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Status de Inscrição Pro?"
 msgid "Excluir este Status de Inscrição Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Pontuação NPS Pro?"
 msgid "Excluir esta Pontuação NPS Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Índice de Segurança Pro?"
 msgid "Excluir este Índice de Segurança Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Termômetro Vertical Pro?"
 msgid "Excluir este Termômetro Vertical Pro?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir este Menu de Navegação?"
 msgid "Excluir este Menu de Navegação?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir esta Tabela de Preços?"
 msgid "Excluir esta Tabela de Preços?"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Subir"
 msgid "Subir"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Descer"
 msgid "Descer"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:↑ Subir"
 msgid "↑ Subir"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:↓ Descer"
 msgid "↓ Descer"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:☰ Arrastar"
 msgid "☰ Arrastar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Selecionar"
 msgid "Selecionar"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:bloco"
 msgid "bloco"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Célula"
 msgid "Célula"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Coluna"
 msgid "Coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Prévia rápida"
 msgid "Prévia rápida"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Inserir Pro em Célula %d"
 msgid "Inserir Pro em Célula %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Inserir Pro em Coluna %d"
 msgid "Inserir Pro em Coluna %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Célula %d"
 msgid "Célula %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Coluna %d"
 msgid "Coluna %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Painel %d"
 msgid "Painel %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Aba %d"
 msgid "Aba %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Duplicar coluna %d"
 msgid "Duplicar coluna %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Excluir coluna %d"
 msgid "Excluir coluna %d"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
-msgctxt "editor-ui:35 widgets Free"
-msgid "35 widgets Free"
+msgctxt "editor-ui:37 widgets Free"
+msgid "37 widgets Free"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:recursos avançados no Pro"
 msgid "recursos avançados no Pro"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
-msgctxt "editor-ui:· 35 widgets Free (incluindo Sidebar) · recursos avançados no Pro"
-msgid "· 35 widgets Free (incluindo Sidebar) · recursos avançados no Pro"
+msgctxt "editor-ui:· 37 widgets Free (incluindo Sidebar) · recursos avançados no Pro"
+msgid "· 37 widgets Free (incluindo Sidebar) · recursos avançados no Pro"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Arraste para reordenar ou mover para outra coluna"
 msgid "Arraste para reordenar ou mover para outra coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Widget legado Pro protegido"
 msgid "Widget legado Pro protegido"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Segure e arraste para outra coluna"
 msgid "Segure e arraste para outra coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Arraste este elemento para outra coluna"
 msgid "Arraste este elemento para outra coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para cima na mesma coluna"
 msgid "Mover para cima na mesma coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para baixo na mesma coluna"
 msgid "Mover para baixo na mesma coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover elemento para outra coluna"
 msgid "Mover elemento para outra coluna"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Mover para coluna…"
 msgid "Mover para coluna…"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Clique em um elemento para editar."
 msgid "Clique em um elemento para editar."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:⚙ Layout das colunas — ALINHAMENTO"
 msgid "⚙ Layout das colunas — ALINHAMENTO"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:ALINHAMENTO VERTICAL DAS COLUNAS"
 msgid "ALINHAMENTO VERTICAL DAS COLUNAS"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Estas opções controlam a posição vertical e os botões das colunas."
 msgid "Estas opções controlam a posição vertical e os botões das colunas."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Histórico automático"
 msgid "Histórico automático"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Política de histórico"
 msgid "Política de histórico"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Versões por página"
 msgid "Versões por página"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Conferir versão"
 msgid "Conferir versão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Confirmar restauração"
 msgid "Confirmar restauração"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Cancelar restauração"
 msgid "Cancelar restauração"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Sem permissão para configurar a política de histórico."
 msgid "Sem permissão para configurar a política de histórico."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Política inválida. Nenhuma versão foi removida."
 msgid "Política inválida. Nenhuma versão foi removida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível confirmar a política. Nenhuma versão foi removida."
 msgid "Não foi possível confirmar a política. Nenhuma versão foi removida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Política de histórico atualizada. Expurgo automático desativado; todos os snapshots foram preservados."
 msgid "Política de histórico atualizada. Expurgo automático desativado; todos os snapshots foram preservados."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Campo inválido na solicitação da Biblioteca Sage."
 msgid "Campo inválido na solicitação da Biblioteca Sage."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Modelo inválido ou acima de 1 MB."
 msgid "Modelo inválido ou acima de 1 MB."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Informe um nome."
 msgid "Informe um nome."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Limite de 25 modelos."
 msgid "Limite de 25 modelos."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Modelo não salvo: layout inválido, com blocos incompatíveis ou tamanho excessivo."
 msgid "Modelo não salvo: layout inválido, com blocos incompatíveis ou tamanho excessivo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Modelo não salvo: falha na validação de um bloco."
 msgid "Modelo não salvo: falha na validação de um bloco."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Biblioteca Sage acima de 8 MB. Remova modelos antigos antes de salvar outro."
 msgid "Biblioteca Sage acima de 8 MB. Remova modelos antigos antes de salvar outro."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado."
 msgid "Não foi possível gravar o modelo na Biblioteca Sage. Nenhum sucesso foi confirmado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:O modelo não pôde ser confirmado após a gravação. Verifique a Biblioteca Sage."
 msgid "O modelo não pôde ser confirmado após a gravação. Verifique a Biblioteca Sage."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Modelo não encontrado; nenhuma alteração realizada."
 msgid "Modelo não encontrado; nenhuma alteração realizada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível excluir o modelo. Verifique a Biblioteca Sage."
 msgid "Não foi possível excluir o modelo. Verifique a Biblioteca Sage."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível confirmar a exclusão do modelo."
 msgid "Não foi possível confirmar a exclusão do modelo."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Operação de biblioteca não reconhecida."
 msgid "Operação de biblioteca não reconhecida."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout ausente, inválido ou maior que 1 MB. Nada foi sobrescrito."
 msgid "Layout ausente, inválido ou maior que 1 MB. Nada foi sobrescrito."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Layout inválido ou maior que 1 MB. Nada foi sobrescrito."
 msgid "Layout inválido ou maior que 1 MB. Nada foi sobrescrito."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:JSON inválido. Nada foi sobrescrito."
 msgid "JSON inválido. Nada foi sobrescrito."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Não foi possível confirmar o layout gravado."
 msgid "Não foi possível confirmar o layout gravado."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Sessão expirada. Atualize a página."
 msgid "Sessão expirada. Atualize a página."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salve a página e selecione novamente a Sanfona para editar os painéis."
 msgid "Salve a página e selecione novamente a Sanfona para editar os painéis."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Se a cópia ainda estiver bloqueada, salve a página e selecione a Sanfona novamente."
 msgid "Se a cópia ainda estiver bloqueada, salve a página e selecione a Sanfona novamente."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:%1$d versões preservadas. Página %2$d de %3$d."
 msgid "%1$d versões preservadas. Página %2$d de %3$d."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Configurar política de histórico deste site"
 msgid "Configurar política de histórico deste site"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Versões recentes na faixa de retenção (0 = ilimitada)"
 msgid "Versões recentes na faixa de retenção (0 = ilimitada)"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Esta configuração não apaga nem agenda a exclusão de snapshots. O espaço em disco continuará crescendo enquanto todas as versões forem preservadas."
 msgid "Esta configuração não apaga nem agenda a exclusão de snapshots. O espaço em disco continuará crescendo enquanto todas as versões forem preservadas."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Salvar política sem excluir versões"
 msgid "Salvar política sem excluir versões"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Conferir esta versão"
 msgid "Conferir esta versão"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Páginas do histórico"
 msgid "Páginas do histórico"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Versão #"
 msgid "Versão #"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:preservada fora da faixa recente"
 msgid "preservada fora da faixa recente"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:A versão salva ou o histórico mudou. Selecione a versão novamente; esta confirmação foi bloqueada."
 msgid "A versão salva ou o histórico mudou. Selecione a versão novamente; esta confirmação foi bloqueada."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:A confirmação vale por até 10 minutos e será recusada se a página ou esta versão do histórico mudar."
 msgid "A confirmação vale por até 10 minutos e será recusada se a página ou esta versão do histórico mudar."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:O backup preserva a versão atualmente salva. Alterações ainda não salvas no editor não fazem parte desse backup."
 msgid "O backup preserva a versão atualmente salva. Alterações ainda não salvas no editor não fazem parte desse backup."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:Conferir ordem dos widgets"
 msgid "Conferir ordem dos widgets"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:Conferir JSON completo: identificadores e configurações"
 msgid "Conferir JSON completo: identificadores e configurações"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:JSON da versão selecionada"
 msgid "JSON da versão selecionada"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:Registro #"
 msgid "Registro #"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:Data indisponível"
 msgid "Data indisponível"
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101: blocos principais; "
 msgid " blocos principais; "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101: incluindo os aninhados. Free: "
 msgid " incluindo os aninhados. Free: "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "mission101:SHA-256 da versão: "
 msgid "SHA-256 da versão: "
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:A lista carrega somente identificadores, datas e tamanhos. A integridade e o JSON completo são conferidos ao selecionar uma versão."
 msgid "A lista carrega somente identificadores, datas e tamanhos. A integridade e o JSON completo são conferidos ao selecionar uma versão."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Faixa de retenção configurada: %d versões recentes. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico."
 msgid "Faixa de retenção configurada: %d versões recentes. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Faixa de retenção configurada: ilimitada. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico."
 msgid "Faixa de retenção configurada: ilimitada. Expurgo automático desativado. As versões fora dessa faixa continuam preservadas e disponíveis nas páginas do histórico."
 msgstr ""
 
-#. Existing source text; internal IDs and persisted properties are not translated.
 msgctxt "editor-ui:Próxima"
 msgid "Próxima"
+msgstr ""
+
+msgctxt "widget:free/free_custom_html"
+msgid "Custom HTML — HTML personalizado"
+msgstr ""
+
+msgctxt "widget-description:free/free_custom_html"
+msgid "Criar conteúdo HTML e CSS isolado, incluindo exercícios interativos sem JavaScript."
+msgstr ""
+
+msgctxt "widget:free/free_shortcode"
+msgid "Shortcode — Código curto"
+msgstr ""
+
+msgctxt "widget-description:free/free_shortcode"
+msgid "Inserir shortcodes registrados por plugins ativos do WordPress."
+msgstr ""
+
+msgctxt "editor-ui:HTML (aceita blocos <style>)"
+msgid "HTML (aceita blocos <style>)"
+msgstr ""
+
+msgctxt "editor-ui:CSS adicional"
+msgid "CSS adicional"
+msgstr ""
+
+msgctxt "editor-ui:Altura da área HTML (120–2000 px)"
+msgid "Altura da área HTML (120–2000 px)"
+msgstr ""
+
+msgctxt "editor-ui:Pré-visualizar shortcode"
+msgid "Pré-visualizar shortcode"
+msgstr ""
+
+msgctxt "editor-ui:Prévia atualizada."
+msgid "Prévia atualizada."
+msgstr ""
+
+msgctxt "editor-ui:A prévia é isolada; scripts e recursos de plugins podem exigir a página publicada."
+msgid "A prévia é isolada; scripts e recursos de plugins podem exigir a página publicada."
+msgstr ""
+
+msgctxt "editor-ui:JavaScript não é executado. HTML/CSS completo exige a permissão unfiltered_html do WordPress. Sem essa permissão, o conteúdo será filtrado e o CSS removido ao salvar."
+msgid "JavaScript não é executado. HTML/CSS completo exige a permissão unfiltered_html do WordPress. Sem essa permissão, o conteúdo será filtrado e o CSS removido ao salvar."
+msgstr ""
+
+msgctxt "editor-ui:Insira um shortcode nas propriedades."
+msgid "Insira um shortcode nas propriedades."
+msgstr ""
+
+msgctxt "editor-ui:HTML personalizado"
+msgid "HTML personalizado"
+msgstr ""
+
+msgctxt "editor-ui:Pré-visualização do shortcode"
+msgid "Pré-visualização do shortcode"
 msgstr ""
 

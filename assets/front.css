@@ -35,7 +35,6 @@
     height:auto!important;
     min-height:0!important;
     position:static!important;
-    padding-bottom:0!important;
   }
   .sage-builder-page .sage-builder-columns.sage-equal-buttons > .sage-builder-column > .sage-builder-column-main {
     display:flow-root!important;
@@ -49,7 +48,7 @@
     width:auto!important;
     height:auto!important;
     margin:0!important;
-    padding:12px 0 0!important;
+    padding:12px 0 var(--sage-footer-compensation,0px)!important;
     align-self:stretch!important;
   }
   .sage-builder-page .sage-builder-columns.sage-equal-buttons > .sage-builder-column > .sage-builder-column-footer > .sage-builder-button-row {
@@ -1384,3 +1383,20 @@ a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-
 .sage-free-code-header span{font-family:monospace}
 .sage-free-code-snippet pre{margin:0;padding:18px;overflow-x:auto;max-width:100%;white-space:pre;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;line-height:1.55;color:#172033;background:transparent}
 .sage-free-code-snippet code{font:inherit;white-space:inherit;background:transparent;color:inherit;padding:0}
+
+/* 0.5.0.85: gap-aware border-box proportions; preserve individual finishes. */
+@media(min-width:768px){
+ .sage-builder-page .sage-builder-columns.sage-container-flex.sage-column-box-layout:not(.sage-builder-grid)>.sage-builder-column{
+  flex:0 1 calc((100% - var(--sage-columns-gap,20px) * (var(--sage-container-columns,2) - 1)) * var(--sage-column-share,.5))!important;
+ }
+ /* Equal buttons/content Flex must keep the same stretch precedence as the editor. */
+ .sage-builder-page .sage-builder-columns.sage-container-flex:is(.sage-equal-buttons,.sage-content-flex){align-items:stretch!important}
+}
+.sage-builder-page .sage-builder-column .sage-builder-button-row{width:100%;box-sizing:border-box}
+@media(max-width:767px){
+ /* Inline saved custom tracks must not prevent the configured mobile stack. */
+ .sage-builder-page .sage-builder-columns.sage-custom-widths:not(.sage-builder-grid):not(.sage-keep-mobile){grid-template-columns:1fr!important}
+ .sage-builder-page .sage-builder-columns.sage-keep-mobile.sage-container-flex.sage-column-box-layout:not(.sage-builder-grid)>.sage-builder-column{
+  flex:0 1 calc((100% - var(--sage-columns-gap,20px) * (var(--sage-container-columns,2) - 1)) * var(--sage-column-share,.5))!important;
+ }
+}

@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Sage Page Builder
- * Description: Visual page builder with responsive editing and 35 Free widgets, including Sidebar Drawer.
- * Version: 0.5.0.79
+ * Description: Visual page builder with responsive editing and 37 Free widgets, including Custom HTML, Shortcode and Sidebar Drawer.
+ * Version: 0.5.0.87
  * Author: sageenglish
  * Requires at least: 7.1.4
  * Requires PHP: 8.2
@@ -34,10 +34,12 @@ if ((static function (): bool {
 require_once __DIR__.'/includes/localization.php';
 \Sage\Free\I18n\Catalog::register(__FILE__);
 require_once __DIR__.'/includes/sidebar-drawer.php';
+require_once __DIR__.'/includes/class-free-code-widgets.php';
 require_once __DIR__.'/includes/class-extension-registry.php';
 require_once __DIR__.'/includes/class-editor-resources.php';
 require_once __DIR__.'/includes/class-layout-storage.php';
 require_once __DIR__.'/includes/class-widget-provider.php';
+require_once __DIR__.'/includes/class-gutenberg-widget-attrs.php';
 require_once __DIR__.'/includes/class-mixed-layout-projector.php';
 require_once __DIR__.'/includes/class-history-layout-validator.php';
 require_once __DIR__.'/includes/class-accordion-operations.php';
@@ -51,7 +53,7 @@ register_activation_hook(__FILE__, function () {
     foreach ((array) get_option('active_plugins', []) as $plugin_file) {
         if ($plugin_file === plugin_basename(__FILE__)) continue;
         if (basename((string) $plugin_file) !== 'sage-page-builder.php') continue;
-        if (strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0 || strpos((string) $plugin_file, 'sageenglish-website-builder/') === 0 || strpos((string) $plugin_file, 'sageenglish-website-builder-alpha/') === 0) continue;
+        if (strpos((string) $plugin_file, 'sage-page-builder-free/') === 0 || strpos((string) $plugin_file, 'sage-page-builder-free/') === 0 || strpos((string) $plugin_file, 'sage-page-builder-free-alpha/') === 0) continue;
         $main_is_active = true;
         break;
     }
@@ -65,8 +67,10 @@ register_activation_hook(__FILE__, function () {
 if (!class_exists('Sage_Page_Builder_Free_Alpha', false)) {
 class Sage_Page_Builder_Free_Alpha {
     // Versão única para cabeçalho do plugin e interface do editor.
-    const VERSION = '0.5.0.79';
+    const VERSION = '0.5.0.87';
     private $rendering_pages = [];
+    private $last_save_error = null;
+    private $last_saved_raw = null;
     private $active_render_post_id = 0;
     const META = '_sage_builder_layout';
     const BACKUP_META = '_sage_builder_history_165';
@@ -74,7 +78,7 @@ class Sage_Page_Builder_Free_Alpha {
     // Server-side Free allowlist. Never trust the widget palette or import UI.
     // Legacy Pro blocks may still be rendered from pre-existing data, but cannot
     // be introduced through Free saves, backups or imports.
-    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet'];
+    const FREE_WIDGETS = ['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode'];
 
     public function __construct() {
         add_action('admin_menu', [$this, 'menu']);
@@ -100,6 +104,20 @@ class Sage_Page_Builder_Free_Alpha {
         add_action('init', [$this, 'register_gutenberg_block']);
         add_action('init', [$this, 'register_page_shortcode']);
         add_action('wp_ajax_sage_builder_templates', [$this, 'templates_ajax']);
+        add_action('wp_ajax_sage_free_code_preview', [$this, 'code_preview']);
+    }
+    public function code_preview() {
+        if (!check_ajax_referer('sage_free_code_preview', 'nonce', false)) wp_send_json_error(['message'=>'Sessão expirada.'],403);
+        $id=$this->posted_page_id('post_id');
+        if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id)) wp_send_json_error(['message'=>'Página não autorizada.'],403);
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Preserve shortcode syntax; shortcode() applies wp_kses_post before native execution.
+        $raw=isset($_POST['value']) && is_string($_POST['value']) ? wp_unslash($_POST['value']) : null;
+        if (!is_string($raw) || strlen($raw)>100000) wp_send_json_error(['message'=>'Código inválido ou muito grande.'],400);
+        $previous=$GLOBALS['post'] ?? null;
+        $GLOBALS['post']=get_post($id); setup_postdata($GLOBALS['post']);
+        try { $html=Sage_Free_Code_Widgets::shortcode($raw); }
+        finally { wp_reset_postdata(); $GLOBALS['post']=$previous; }
+        wp_send_json_success(['html'=>$html]);
     }
     // Entrada direta pelo editor de páginas do WordPress (Gutenberg).
     // Nunca converte automaticamente páginas com conteúdo ou criadas no Elementor.
@@ -117,7 +135,7 @@ class Sage_Page_Builder_Free_Alpha {
                 wp_send_json_error(['message'=>'Esta página já utiliza o Elementor. Crie uma página vazia para o Sage Builder.'], 409);
             }
             if (trim((string)$post->post_content) !== '') {
-                wp_send_json_error(['message'=>'Esta página já tem conteúdo. Para protegê-lo, abra o Sage Builder em uma página vazia.'], 409);
+                wp_send_json_success(['url'=>admin_url('admin.php?page=sage-import-gutenberg&source_id='.$id),'requires_import_confirmation'=>true]);
             }
             // Do not report successful initialization if WordPress could not
             // persist the initial layout. Never touch the user's existing content.
@@ -222,17 +240,32 @@ class Sage_Page_Builder_Free_Alpha {
     }
     public function register_gutenberg_block() {
         wp_register_script('sage-builder-block', plugin_dir_url(__FILE__).'assets/block.js', ['wp-blocks','wp-element','wp-block-editor','wp-components','wp-server-side-render'], filemtime(plugin_dir_path(__FILE__).'assets/block.js'), true);
+        // Frontend CSS is not guaranteed to be loaded in Gutenberg's editor canvas.
+        // Limit this stylesheet to the Sage dynamic block editor preview.
+        $preview_css = plugin_dir_path(__FILE__) . 'assets/gutenberg-preview.css';
+        wp_register_style(
+            'sage-builder-gutenberg-preview',
+            plugin_dir_url(__FILE__) . 'assets/gutenberg-preview.css',
+            [],
+            filemtime($preview_css)
+        );
         register_block_type('sage/builder', [
             'api_version'=>2,
             'editor_script'=>'sage-builder-block',
+            'editor_style'=>'sage-builder-gutenberg-preview',
             'uses_context'=>['postId'],
             'render_callback'=>[$this, 'render_gutenberg_block'],
             'supports'=>['html'=>false, 'multiple'=>false],
         ]);
     }
-    public function render_gutenberg_block($attributes = [], $block = null) {
-        $post_id = $block && !empty($block->context['postId']) ? absint($block->context['postId']) : get_the_ID();
+    public function render_gutenberg_block($attributes = [], $content = '', $block = null) {
+        // WordPress passes rendered content second and the WP_Block instance third.
+        // Keep compatibility with established direct calls passing the block second.
+        if ($block === null && is_object($content)) $block = $content;
+        $post_id = is_object($block) && !empty($block->context['postId']) ? absint($block->context['postId']) : get_the_ID();
         if (!$post_id || get_post_type($post_id) !== 'page' || !metadata_exists('post', $post_id, self::META)) return '';
+        $page = get_post($post_id);
+        if (!$page || (!is_post_publicly_viewable($page) && !current_user_can('edit_post', $post_id)) || post_password_required($page)) return '';
         return $this->render_layout($post_id);
     }
     // Insere o bloco apenas quando o conteúdo da página Sage estiver vazio.
@@ -380,7 +413,7 @@ class Sage_Page_Builder_Free_Alpha {
             wp_die(esc_html(\Sage\Free\I18n\Catalog::text('Layout inválido ou maior que 1 MB. Nada foi sobrescrito.', 'editor-ui:Layout inválido ou maior que 1 MB. Nada foi sobrescrito.')), 'Sage Free', ['response'=>400]);
         }
         $decoded=json_decode($incoming,true);
-        if (!is_array($decoded) || (count($decoded)>0 && array_keys($decoded)!==range(0,count($decoded)-1))) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('JSON inválido. Nada foi sobrescrito.', 'editor-ui:JSON inválido. Nada foi sobrescrito.')));
+        if (!is_array($decoded) || (count($decoded)>0 && array_keys($decoded)!==range(0,count($decoded)-1))) wp_die(esc_html(\Sage\Free\I18n\Catalog::text('JSON inválido. Nada foi sobrescrito.', 'editor-ui:JSON inválido. Nada foi sobrescrito.')), 'Sage Free', ['response'=>400]);
         $base = filter_input(INPUT_POST, 'sage_layout_base', FILTER_UNSAFE_RAW);
         $nonce = filter_input(INPUT_POST, '_wpnonce', FILTER_UNSAFE_RAW);
         $operations = filter_input(INPUT_POST, 'sage_pricing_operations', FILTER_UNSAFE_RAW);
@@ -472,7 +505,14 @@ class Sage_Page_Builder_Free_Alpha {
         $result = $this->save_editor_layout($id, $incoming, $base, $nonce, $operations, $revision, $accordion, $tabs, $cta, $testimonial, $notice, $progress, $counter, $menu, $gallery, $countdown, $flipbox, $carousel, $hotspot, $contact, $tooltip, $modal, $timeline, $compare, $circle, $signal, $steps, $rating, $animated, $badge, $divider, $highlightbox, $quotecard, $gradient, $ticker, $floating, $copybutton, $featurelist, $profilecard, $statcard, $datatable, $searchbar, $whatsapp, $downloadbutton, $trustseal, $alertstrip, $infocard, $stepbadge, $progressbar, $captiondivider, $trendmetric, $discountmeter, $goaltracker, $ringmeter, $thermogauge, $trafficlight, $priorityflag, $deadlinebadge, $stockmeter, $satisfaction, $batterylevel, $wifisignal, $heartscore, $qualityscale, $riskscale, $occupancy, $moodscale, $speedometer, $medalrank, $servicestatus, $projectstatus, $deliverystatus, $paymentstatus, $approvalstatus, $verificationstatus, $slastatus, $connectionstatus, $backupstatus, $maintenancestatus, $publicationstatus, $syncstatus, $auditstatus, $deploymentstatus, $homologationstatus, $reviewstatus, $enrollmentstatus, $supportstatus, $npsscore, $safetyindex, $reliability);
         if (is_wp_error($result)) {
             $status = $result->get_error_code() === 'layout_conflict' ? 409 : ($result->get_error_code() === 'layout_invalid' ? 400 : ($result->get_error_code() === 'layout_forbidden' ? 403 : 500));
-            wp_die(esc_html($result->get_error_message()), 'Sage Builder', ['response'=>(int)$status]);
+            if (in_array($result->get_error_code(), ['layout_sql_interference','layout_storage_driver'], true)) $status = 503;
+            $message=esc_html($result->get_error_message());
+            $error_data=$result->get_error_data();
+            if(current_user_can('manage_options') && is_array($error_data) && is_array($error_data['sql_diagnostic']??null)) {
+                $message.='<details><summary>Diagnóstico SQL sanitizado (administrador)</summary><pre>'.esc_html(wp_json_encode($error_data['sql_diagnostic'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre></details>';
+            }
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Message contains only esc_html output and fixed details/summary/pre markup assembled immediately above.
+            wp_die($message, 'Sage Builder', ['response'=>(int)$status]);
         }
         $stored = get_post_meta($id, self::META, true);
         $layout_verified = is_string($stored) && $stored === $this->last_saved_raw && $this->valid_layout($stored, true);
@@ -1050,7 +1090,7 @@ class Sage_Page_Builder_Free_Alpha {
             }
             wp_enqueue_script('sage-builder-extensions-ready', plugin_dir_url(__FILE__).'assets/extensions-ready.js', $extension_dependencies, self::VERSION.'-'.filemtime(__DIR__.'/assets/extensions-ready.js'), true);
             wp_enqueue_script('sage-builder-admin', plugin_dir_url(__FILE__).'assets/editor.js', ['media-views', 'sage-builder-extensions-ready'], self::VERSION.'-'.filemtime(plugin_dir_path(__FILE__).'assets/editor.js'), true);
-            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION,'menuSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu'),'gallerySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery'),'mixedSave'=>1,'pricingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing'),'accordionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/accordion'),'tabsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tabs'),'ctaSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/cta'),'testimonialSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/testimonial'),'noticeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/notice'),'counterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/counter'),'countdownSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/countdown'),'flipboxSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/flipbox'),'carouselSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/carousel'),'hotspotSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/hotspot'),'contactSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/contact'),'tooltipSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tooltip'),'modalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/modal'),'timelineSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/timeline'),'compareSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/compare'),'circleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/circle'),'ratingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/rating'),'animatedSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/animated'),'badgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/badge'),'dividerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/divider'),'highlightboxSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/highlightbox'),'quotecardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/quotecard'),'trustsealSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trustseal'),'alertstripSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/alertstrip'),'infocardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/infocard'),'stepbadgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stepbadge'),'progressbarSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progressbar'),'captiondividerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/captiondivider'),'trendmetricSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trendmetric'),'discountmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/discountmeter'),'goaltrackerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/goaltracker'),'ringmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ringmeter'),'thermogaugeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/thermogauge'),'trafficlightSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trafficlight'),'priorityflagSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/priorityflag'),'deadlinebadgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deadlinebadge'),'stockmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stockmeter'),'satisfactionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/satisfaction'),'batterylevelSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/batterylevel'),'wifisignalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/wifisignal'),'heartscoreSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/heartscore'),'qualityscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/qualityscale'),'riskscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/riskscale'),'occupancySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/occupancy'),'moodscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/moodscale'),'speedometerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/speedometer'),'medalrankSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/medalrank'),'servicestatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/servicestatus'),'projectstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/projectstatus'),'deliverystatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deliverystatus'),'paymentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/paymentstatus'),'approvalstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/approvalstatus'),'verificationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/verificationstatus'),'slastatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/slastatus'),'connectionstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/connectionstatus'),'backupstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/backupstatus'),'maintenancestatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/maintenancestatus'),'publicationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/publicationstatus'),'syncstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/syncstatus'),'auditstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/auditstatus'),'deploymentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deploymentstatus'),'homologationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/homologationstatus'),'reviewstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reviewstatus'),'enrollmentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/enrollmentstatus'),'supportstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/supportstatus'),'npsscoreSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/npsscore'),'safetyindexSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/safetyindex'),'reliabilitySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reliability'),'gradientSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gradient'),'floatingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/floating'),'copybuttonSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/copybutton'),'featurelistSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/featurelist'),'profilecardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/profilecard'),'statcardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/statcard'),'datatableSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/datatable'),'searchbarSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/searchbar'),'whatsappSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/whatsapp'),'downloadbuttonSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/downloadbutton'),'tickerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ticker'),'signalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/signal'),'stepsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/steps'),'progressSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progress')]);
+            wp_localize_script('sage-builder-admin', 'SageBuilder08', ['codeNonce'=>wp_create_nonce('sage_free_code_preview'),'canCodeHtml'=>current_user_can('unfiltered_html'),'ajaxUrl'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('sage_builder_templates'),'version'=>self::VERSION,'menuSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/menu'),'gallerySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gallery'),'mixedSave'=>1,'pricingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/pricing'),'accordionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/accordion'),'tabsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tabs'),'ctaSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/cta'),'testimonialSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/testimonial'),'noticeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/notice'),'counterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/counter'),'countdownSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/countdown'),'flipboxSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/flipbox'),'carouselSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/carousel'),'hotspotSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/hotspot'),'contactSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/contact'),'tooltipSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/tooltip'),'modalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/modal'),'timelineSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/timeline'),'compareSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/compare'),'circleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/circle'),'ratingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/rating'),'animatedSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/animated'),'badgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/badge'),'dividerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/divider'),'highlightboxSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/highlightbox'),'quotecardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/quotecard'),'trustsealSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trustseal'),'alertstripSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/alertstrip'),'infocardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/infocard'),'stepbadgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stepbadge'),'progressbarSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progressbar'),'captiondividerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/captiondivider'),'trendmetricSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trendmetric'),'discountmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/discountmeter'),'goaltrackerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/goaltracker'),'ringmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ringmeter'),'thermogaugeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/thermogauge'),'trafficlightSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/trafficlight'),'priorityflagSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/priorityflag'),'deadlinebadgeSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deadlinebadge'),'stockmeterSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/stockmeter'),'satisfactionSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/satisfaction'),'batterylevelSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/batterylevel'),'wifisignalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/wifisignal'),'heartscoreSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/heartscore'),'qualityscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/qualityscale'),'riskscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/riskscale'),'occupancySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/occupancy'),'moodscaleSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/moodscale'),'speedometerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/speedometer'),'medalrankSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/medalrank'),'servicestatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/servicestatus'),'projectstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/projectstatus'),'deliverystatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deliverystatus'),'paymentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/paymentstatus'),'approvalstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/approvalstatus'),'verificationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/verificationstatus'),'slastatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/slastatus'),'connectionstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/connectionstatus'),'backupstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/backupstatus'),'maintenancestatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/maintenancestatus'),'publicationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/publicationstatus'),'syncstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/syncstatus'),'auditstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/auditstatus'),'deploymentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/deploymentstatus'),'homologationstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/homologationstatus'),'reviewstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reviewstatus'),'enrollmentstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/enrollmentstatus'),'supportstatusSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/supportstatus'),'npsscoreSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/npsscore'),'safetyindexSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/safetyindex'),'reliabilitySave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/reliability'),'gradientSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/gradient'),'floatingSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/floating'),'copybuttonSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/copybutton'),'featurelistSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/featurelist'),'profilecardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/profilecard'),'statcardSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/statcard'),'datatableSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/datatable'),'searchbarSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/searchbar'),'whatsappSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/whatsapp'),'downloadbuttonSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/downloadbutton'),'tickerSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/ticker'),'signalSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/signal'),'stepsSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/steps'),'progressSave'=>Sage_Builder_Extension_Registry::instance()->has_saver('sage-pro/progress')]);
             // Correção defensiva para catálogos antigos retidos em cache de navegador/CDN.
             return;
         }
@@ -1067,7 +1107,7 @@ class Sage_Page_Builder_Free_Alpha {
                 $button_js = plugin_dir_path(__FILE__).'assets/open-editor.js';
                 wp_enqueue_script('sage-builder-open-editor', plugin_dir_url(__FILE__).'assets/open-editor.js', ['wp-data','wp-dom-ready'], filemtime($button_js), true);
                 wp_localize_script('sage-builder-open-editor', 'SageOpenEditor', [
-                    'ajaxUrl'=>admin_url('admin-ajax.php'),
+                    'codeNonce'=>wp_create_nonce('sage_free_code_preview'),'canCodeHtml'=>current_user_can('unfiltered_html'),'ajaxUrl'=>admin_url('admin-ajax.php'),
                     'nonce'=>wp_create_nonce('sage_builder_open_page'),
                     'label'=>'Editar com Sage Page Builder',
                 ]);
@@ -1096,6 +1136,21 @@ class Sage_Page_Builder_Free_Alpha {
         $revision = filter_input(INPUT_POST, 'sage_layout_revision', FILTER_UNSAFE_RAW);
         if ($this->store_layout($post_id, $incoming, $base, false, null, $revision)) $this->ensure_content_block($post_id);
     }
+    /** Only Free widgets are accepted from the Gutenberg converter. */
+    public function normalize_gutenberg_layout(array $items) {
+        $clean=[];
+        foreach($items as $item) {
+            if(!$this->valid_layout_item($item,false,false))return new WP_Error('import_schema','Bloco convertido fora do esquema Free.');
+            $value=$this->clean_item($item);if(!is_array($value))return new WP_Error('import_schema','Não foi possível normalizar o bloco.');
+            $clean[]=$value;
+        }
+        $json=wp_json_encode($clean,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        return is_string($json)&&$this->valid_layout($json,false)?$clean:new WP_Error('import_schema','Layout convertido inválido ou muito grande.');
+    }
+    public function preview_gutenberg_layout(array $items): string {
+        $clean=$this->normalize_gutenberg_layout($items);if(is_wp_error($clean))return '';
+        $html='';foreach($clean as $item)$html.=$this->render_item($item);return $html;
+    }
     private function clean_item($item, $depth = 0) {
         if (!is_array($item) || !isset($item['type'])) return null;
         $type = $item['type'];
@@ -1103,10 +1158,16 @@ class Sage_Page_Builder_Free_Alpha {
         if (in_array($type,['columns','grid'],true) && $depth > 0) return null;
         if ($type === 'sidebar_drawer') return Sage_Free_Sidebar_Drawer::clean($item, $depth);
         $value = isset($item['value']) && is_string($item['value']) ? substr($item['value'], 0, 10000) : '';
-        if ($type === 'text') $value = wp_kses_post($value);
+        if ($type === 'free_custom_html') $value = Sage_Free_Code_Widgets::clean_html(is_string($item['value'] ?? null) ? $item['value'] : '');
+        elseif ($type === 'free_shortcode') $value = wp_kses_post(is_string($item['value'] ?? null) ? $item['value'] : '');
+        elseif ($type === 'text') $value = wp_kses_post($value);
         elseif (in_array($type,['image','video','audio'],true)) $value = esc_url_raw($value);
         else $value = sanitize_text_field($value);
-        $entry = ['type'=>$type,'value'=>$value];
+        $entry = Sage_Gutenberg_Widget_Attrs::clean(['type'=>$type,'value'=>$value],$item);
+        if ($type === 'free_custom_html') {
+            $entry['htmlCss']=current_user_can('unfiltered_html') && is_string($item['htmlCss'] ?? null) ? $item['htmlCss'] : '';
+            $entry['htmlHeight']=min(2000,max(120,(int)($item['htmlHeight'] ?? 480)));
+        }
         if ($type === 'button') $entry['newTab'] = !empty($item['newTab']);
         if ($type === 'button') $entry['url'] = isset($item['url']) ? esc_url_raw($item['url']) : '';
         if (in_array($type,['video','audio'],true)) $entry['mediaTitle'] = isset($item['mediaTitle']) ? sanitize_text_field($item['mediaTitle']) : '';
@@ -2848,6 +2909,10 @@ class Sage_Page_Builder_Free_Alpha {
         // This mode is only a shape check. store_layout() must also match every
         // opaque widget against the previously stored data before allowing a save.
         if (!in_array($item['type'], self::FREE_WIDGETS, true)) return $allow_legacy;
+        if (in_array($item['type'],['free_custom_html','free_shortcode'],true)) {
+            foreach (['value','htmlCss'] as $key) if (isset($item[$key]) && (!is_string($item[$key]) || strlen($item[$key])>100000)) return false;
+            if (isset($item['htmlHeight']) && !is_numeric($item['htmlHeight'])) return false;
+        }
         $structured = ['columns','galleryImages','columnWidths','columnPaddings',
             'columnBackgrounds','columnTextColors','columnLinkColors','columnBorderWidths',
             'columnBorderRadii','columnEntranceDurations','columnEntranceDelays',
@@ -3417,11 +3482,12 @@ class Sage_Page_Builder_Free_Alpha {
         if (!empty($item['tabletSize']) && is_numeric($item['tabletSize'])) $styles[]='--sage-tablet-size:'.min(96,max(10,(int)$item['tabletSize'])).'px';
         if (!empty($item['mobileSize']) && is_numeric($item['mobileSize'])) $styles[]='--sage-mobile-size:'.min(96,max(10,(int)$item['mobileSize'])).'px';
         $style=$styles?' style="'.esc_attr(implode(';',$styles)).'"':'';
+        $semantic=Sage_Gutenberg_Widget_Attrs::html($item);
         switch ($type) {
-            // Free: never execute Pro-only shortcode or custom HTML widgets, even
-            // if legacy data was inserted directly into post metadata.
-            case 'heading':return '<h2 class="sage-responsive-text"'.$style.'>'.esc_html($v).'</h2>';
-            case 'text':return '<div class="sage-builder-text sage-responsive-text"'.$style.'>'.wp_kses_post(wpautop($v)).'</div>';
+            case 'free_custom_html': return Sage_Free_Code_Widgets::frame($item);
+            case 'free_shortcode': return Sage_Free_Code_Widgets::shortcode(is_string($v) ? $v : '');
+            case 'heading':$level=min(6,max(1,(int)($item['headingLevel']??2)));return '<h'.$level.' class="sage-responsive-text"'.$style.$semantic.'>'.esc_html($v).'</h'.$level.'>';
+            case 'text':return '<div class="sage-builder-text sage-responsive-text"'.$style.$semantic.'>'.wp_kses_post(wpautop($v)).'</div>';
             case 'image':
                 // Alpha 0.1.27: ignore malformed legacy media data before escaping or casting.
                 if (!is_string($v)) return '';
@@ -3461,7 +3527,7 @@ class Sage_Page_Builder_Free_Alpha {
                     $captionColor = (($item['imageCaptionColor'] ?? 'inherit') === 'inherit' ? 'inherit' : (sanitize_hex_color($item['imageCaptionColor'] ?? '') ?: 'inherit'));
                     $image .= '<figcaption class="sage-image-caption" style="text-align:'.esc_attr($captionAlign).';font-size:'.$captionSize.'px;letter-spacing:'.$captionLetterSpacing.'px;line-height:'.($captionLineHeight / 100).';text-transform:'.esc_attr($captionTransform).';font-family:'.esc_attr($captionFontCss).';font-weight:'.$captionWeight.';font-style:'.$captionStyle.';text-decoration:'.$captionDecoration.';margin-top:'.$captionGap.'px;color:'.esc_attr($captionColor).';background:'.esc_attr($captionBackground).';border-radius:'.$captionRadius.'px;border:'.($captionBorder ? $captionBorder.'px '.esc_attr($captionBorderStyle).' '.esc_attr($captionBorderColor) : '0').';padding:'.($captionBackground === 'transparent' ? '0' : $captionPadding.'px '.$captionPaddingX.'px').'">'.esc_html($caption).'</figcaption>'; 
                 }
-                return '<figure'.$style.'>'.$image.'</figure>';
+                return '<figure'.$style.$semantic.'>'.$image.'</figure>';
             case 'socialicons':
                 $color=sanitize_hex_color((string)($item['socialColor']??'#2563eb')) ?: '#2563eb';
                 $heading=trim((string)($item['socialHeading']??''));
@@ -3898,7 +3964,7 @@ class Sage_Page_Builder_Free_Alpha {
                 $tracks='';$trackUrl=$item['videoCaptionsUrl']??'';
                 if ($captions && wp_http_validate_url($trackUrl) && preg_match('~\.vtt(?:[?#]|$)~i',$trackUrl)) $tracks='<track kind="captions" src="'.esc_url($trackUrl).'" srclang="pt" label="Legendas" default>';
                 return '<div class="sage-builder-media sage-builder-video'.esc_attr($ratioClass).'"'.$style.'><video'.$attrs.' preload="metadata" style="width:'.$width.'%;max-width:100%;height:auto"'.$poster.' src="'.esc_url($v).'">'.$tracks.'</video></div>';
-            case 'button':return '<p class="sage-builder-button-row" style="text-align:'.esc_attr(in_array($item['align']??'left',['left','center','right'],true)?($item['align'] ?? 'left'):'left').'"><a class="sage-builder-button sage-responsive-text"'.$style.' href="'.esc_url($item['url']??'#').'"'.(!empty($item['newTab']) ? ' target="_blank" rel="noopener noreferrer" aria-label="'.esc_attr($v.' (abre em nova aba)').'"' : '').'>'.esc_html($v).'</a></p>';
+            case 'button':if(empty($item['ariaLabel'])&&!empty($item['newTab']))$semantic.=' aria-label="'.esc_attr($v.' (abre em nova aba)').'"';return '<p class="sage-builder-button-row" style="text-align:'.esc_attr(in_array($item['align']??'left',['left','center','right'],true)?($item['align']??'left'):'left').'"><a class="sage-builder-button sage-responsive-text"'.$style.$semantic.' href="'.esc_url($item['url']??'#').'"'.(!empty($item['newTab'])?' target="_blank"':'').Sage_Gutenberg_Widget_Attrs::button_rel($item).'>'.esc_html($v).'</a></p>';
             case 'spacer':return '<div style="height:'.min(240,max(8,(int)($item['height']??32))).'px" aria-hidden="true"></div>';
             case 'grid':
             case 'columns':
@@ -3907,6 +3973,7 @@ class Sage_Page_Builder_Free_Alpha {
                 $class=isset($item['mobileStack']) && !$item['mobileStack'] ? 'sage-builder-columns sage-keep-mobile' : 'sage-builder-columns';
                 if ($is_grid) { $class.=' sage-builder-grid'; $styles[]='--sage-grid-columns:'.min(4,max(2,(int)($item['gridCols']??2))); $styles[]='--sage-grid-cell-padding:'.min(40,max(0,(int)($item['gridCellPadding']??0))).'px'; $styles[]='--sage-grid-cell-align:'.(in_array(($item['gridCellAlign']??'start'),['start','center','end'],true)?($item['gridCellAlign'] ?? 'start'):'start'); }
                 if (!$is_grid && ($item['containerLayout']??'grid')==='flex') { $class.=' sage-container-flex'; $styles[]='--sage-container-justify:'.(in_array($item['containerJustify']??'flex-start',['flex-start','center','flex-end','space-between','space-around','space-evenly'],true)?($item['containerJustify'] ?? 'flex-start'):'flex-start'); $styles[]='--sage-container-align:'.(in_array($item['containerAlign']??'stretch',['stretch','flex-start','center','flex-end'],true)?($item['containerAlign'] ?? 'stretch'):'stretch'); }
+                if (!$is_grid) $class.=' sage-column-box-layout';
                 if (!$is_grid) { $styles[]='--sage-container-columns:'.min(6,max(1,count($item['columns']??[[],[]]))); }
                 if (!$is_grid && !empty($item['contentFlex']) && empty($item['equalButtons'])) {
                     $class.=' sage-content-flex';
@@ -3919,6 +3986,7 @@ class Sage_Page_Builder_Free_Alpha {
                 $styles[]='border-radius:'.min(48,max(0,(int)($item['containerRadius']??0))).'px';
                 if (isset($item['containerBg']) && preg_match('/^#[a-f0-9]{6}$/i',(string)$item['containerBg'])) $styles[]='background-color:'.$item['containerBg'];
                 $styles[]='gap:'.$gap.'px';
+                if (!$is_grid) $styles[]='--sage-columns-gap:'.$gap.'px';
                 $styles[]='align-items:'.(in_array($item['verticalAlign']??'start',['start','center','end','stretch'],true)?($item['verticalAlign'] ?? 'start'):'start');
                 $styles[]='min-height:'.min(700,max(0,(int)($item['minHeight']??0))).'px';
                 if (!empty($item['equalButtons'])) $class.=' sage-equal-buttons';
@@ -3976,6 +4044,13 @@ class Sage_Page_Builder_Free_Alpha {
                             if ($customStyle) $customStyle=substr($customStyle,0,-1).';'.esc_attr($styleHover).'"';
                             else $customStyle=' style="'.esc_attr($styleHover).'"';
                         }
+                    }
+                    if (!$is_grid) {
+                        $count=count($item['columns']??[[],[]]);
+                        $share=$customWidths[$columnIndex]??($count===2?($columnIndex===0?$ratio:100-$ratio):100/max(1,$count));
+                        $shareStyle='--sage-column-share:'.($share/100);
+                        if ($customStyle) $customStyle=substr($customStyle,0,-1).';'.esc_attr($shareStyle).'"';
+                        else $customStyle=' style="'.esc_attr($shareStyle).'"';
                     }
                     $extraClasses='';
                     // Auto contrast applies only when no column text color was chosen.
@@ -4133,6 +4208,7 @@ class Sage_Page_Builder_Free_Alpha {
 }
 }
 new Sage_Page_Builder_Free_Alpha();
+require_once __DIR__.'/includes/class-gutenberg-import.php';
 Sage_Free_Sidebar_Drawer::register();
 // Alpha 0.1.32: evitar carregar recursos em feeds, embeds e respostas 404.
 // Conserva a deteccao de paginas Sage e blocos do Gutenberg.

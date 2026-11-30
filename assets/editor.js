@@ -58,6 +58,8 @@
     'simplesteps',
     'filedownload',
     'codesnippet',
+    'free_custom_html',
+    'free_shortcode',
     'sidebar_drawer',
   ]);
   let items = [],
@@ -117,6 +119,8 @@
     simplesteps: 'Passo a Passo Free',
     filedownload: 'Arquivo para Download Free',
     codesnippet: 'Bloco de Código Free',
+    free_custom_html: 'Custom HTML — HTML personalizado',
+    free_shortcode: 'Shortcode — Código curto',
     sidebar_drawer: 'Sidebar Recolhível',
     pricing: 'Tabela de Preços',
     accordion: 'Sanfona',
@@ -880,7 +884,7 @@
   // Existing layouts and every Pro edit/delete/duplicate retain the strict checks.
   function safeInitialMixedProjection(type, operations, projected) {
     if (initialPricingLayout.length !== 0 || !operations.every(op => op.action === 'insert' && Array.isArray(op.path) && !op.path.length)) return false;
-    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet']);
+    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode']);
     const isFreeBlock = block => freeNames.has(block?.type) && !(block?.type === 'divider' && sageExtension(block)?.valid(block));
     const onlyPro = items.filter(block => !isFreeBlock(block));
     const containsFree = items.some(block => isFreeBlock(block));
@@ -917,7 +921,7 @@
     for (let i = 0; i < initialPricingLayout.length; i++) {
       if (JSON.stringify(items[i]) !== JSON.stringify(initialPricingLayout[i])) return null;
     }
-    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet']);
+    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode']);
     const appended = items.slice(initialPricingLayout.length);
     if (appended.length > 150) return null;
     let proCount = 0;
@@ -2269,9 +2273,15 @@
         return;
       }
       const clean = document.createElement(node.tagName.toLowerCase());
+      for(const attr of ['lang','dir','aria-label','title','id']) {
+        const value=node.getAttribute(attr);
+        if(value && value.length<=300 && (attr!=='dir'||['ltr','rtl','auto'].includes(value)) && (attr!=='id'||/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(value)))clean.setAttribute(attr,value);
+      }
+      if(node.tagName==='OL' && /^-?[0-9]{1,6}$/.test(node.getAttribute('start')||''))clean.setAttribute('start',node.getAttribute('start'));
+
       if (node.tagName === 'A') {
         const href = node.getAttribute('href') || '';
-        if (/^https?:\/\//i.test(href)) clean.setAttribute('href', href);
+        if (/^(?:https?:\/\/|mailto:|tel:|#|\/(?!\/))/i.test(href)) clean.setAttribute('href', href);
         clean.addEventListener('click', (event) => event.preventDefault());
       }
       Array.from(node.childNodes).forEach((child) => copy(child, clean));
@@ -2527,7 +2537,7 @@
     }
     const v = b.value || '';
     let n;
-    if (b.type === 'heading') n = make('h2', {}, v || 'Título');
+    if (b.type === 'heading') n = make('h' + Math.min(6, Math.max(1, Number(b.headingLevel) || 2)), {}, v || 'Título');
     else if (b.type === 'text') {
       n = make('div', { className: 'sage-rich-text-preview' });
       n.appendChild(sageTextFragment(v || 'Texto'));
@@ -2562,6 +2572,18 @@
       });
       if (!n.children.length)
         n.appendChild(make('p', {}, 'Selecione imagens na biblioteca do WordPress.'));
+    } else if (b.type === 'free_custom_html') {
+      n = make('iframe', { title: 'HTML personalizado', sandbox: 'allow-forms', referrerpolicy: 'no-referrer' });
+      n.style.cssText = 'display:block;width:100%;border:0;height:'+Math.min(2000,Math.max(120,Number(b.htmlHeight)||480))+'px';
+      n.srcdoc = sageCodeDocument(String(b.value || ''), String(b.htmlCss || ''));
+    } else if (b.type === 'free_shortcode') {
+      n = make('div', { className: 'sage-free-shortcode-preview' }, String(b.value || 'Insira um shortcode nas propriedades.'));
+      if (sageCodePreviews.has(b)) {
+        n.textContent='';
+        const frame=make('iframe',{title:'Pré-visualização do shortcode',sandbox:'',referrerpolicy:'no-referrer'});
+        frame.style.cssText='width:100%;height:360px;border:0';
+        frame.srcdoc=sageCodeDocument(sageCodePreviews.get(b),''); n.appendChild(frame);
+      }
     } else if (b.type === 'codesnippet') {
       n = make('section', { className: 'sage-free-code-snippet' });
       const lang = String(b.snippetLanguage || 'Texto').slice(0, 40);
@@ -3222,10 +3244,16 @@
           c.style.flex = sageColumnWidths(b)[ci] + ' 1 0%';
         let topIndex = interactive ? items.indexOf(b) : -1;
         n.style.gap = (b.columnGap ?? 20) + 'px';
+        if (b.type === 'columns') {
+          n.style.setProperty('--sage-columns-gap', (b.columnGap ?? 20) + 'px');
+          c.style.setProperty('--sage-column-share', String(sageColumnWidths(b)[ci] / 100));
+        }
         n.style.alignItems =
-          b.type === 'columns' && b.contentFlex && !b.equalButtons
+          b.type === 'columns' && (b.equalButtons || b.contentFlex)
             ? 'stretch'
-            : b.verticalAlign || 'start';
+            : b.type === 'columns' && b.containerLayout === 'flex'
+              ? (['stretch', 'flex-start', 'center', 'flex-end'].includes(b.containerAlign) ? b.containerAlign : 'stretch')
+              : b.verticalAlign || 'start';
         n.style.minHeight = Math.max(0, Math.min(700, Number(b.minHeight) || 0)) + 'px';
         if (b.equalButtons) n.classList.add('sage-equal-buttons');
         if (
@@ -3442,6 +3470,7 @@
             .filter((el) => el.classList.contains('sage-preview-column'))
             .forEach((el, i) => {
               el.style.flex = values[i] + ' 1 0%';
+              el.style.setProperty('--sage-column-share', String(values[i] / 100));
             });
           return values;
         };
@@ -3572,6 +3601,11 @@
     }
     return n;
   }
+  const sageCodePreviews = new WeakMap();
+  function sageCodeDocument(html, css) {
+    const policy="default-src 'none'; img-src https: http: data:; media-src https: http:; style-src 'unsafe-inline'; font-src https: http: data:; script-src 'none'; object-src 'none'; base-uri 'none'; form-action https: http:";
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>html{overflow-wrap:anywhere}body{margin:8px}img,video,input,textarea,select{max-width:100%;box-sizing:border-box}</style><style>'+css.replace(/<\/style/gi,'<\\/style')+'</style></head><body>'+html+'</body></html>';
+  }
   function textField(panel, b, key, title, type = 'text') {
     let label = make('label', {}, title),
       inp = make(
@@ -3579,6 +3613,7 @@
         type === 'textarea' ? { rows: '4' } : { type },
       );
     inp.value = b[key] || '';
+    if (b.type === 'free_custom_html') inp.addEventListener('focus',()=>remember());
     inp.addEventListener('input', () => {
       b[key] = inp.value;
       sync();
@@ -4124,6 +4159,8 @@
           'simplesteps',
           'filedownload',
           'codesnippet',
+    'free_custom_html',
+    'free_shortcode',
           'sidebar_drawer',
         ].includes(type)
       ) {
@@ -4471,7 +4508,7 @@
     palette.appendChild(searchWrap);
     let categories = [
       ['Estrutura', ['columns', 'grid', 'spacer', 'divider', 'sidebar_drawer']],
-      ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons', 'starrating', 'imagecompare', 'simpletable', 'blockquote', 'breadcrumbs', 'sitelogo', 'businesshours', 'contactcard', 'backtotop', 'sectionanchor', 'eventcard', 'printpage', 'sectionindex', 'simplefaq', 'noticebox', 'teamprofile', 'simplesteps', 'filedownload', 'codesnippet']],
+      ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons', 'starrating', 'imagecompare', 'simpletable', 'blockquote', 'breadcrumbs', 'sitelogo', 'businesshours', 'contactcard', 'backtotop', 'sectionanchor', 'eventcard', 'printpage', 'sectionindex', 'simplefaq', 'noticebox', 'teamprofile', 'simplesteps', 'filedownload', 'codesnippet', 'free_custom_html', 'free_shortcode']],
       ['Mídia', ['gallery', 'video', 'audio', 'locationmap']],
     ];
     const proWidgets = [];
@@ -4494,7 +4531,7 @@
           String(
             (typeof SageBuilder08 !== 'undefined' && SageBuilder08.version) || '0.1.5-alpha',
           ).replace(/-alpha$/, '') +
-          ' · 35 widgets Free (incluindo Sidebar) · recursos avançados no Pro',
+          ' · 37 widgets Free (incluindo Sidebar) · recursos avançados no Pro',
       ),
     );
     let iconMap = {
@@ -4917,6 +4954,39 @@
         quick.appendChild(row);
         panel.appendChild(quick);
       }
+      if (['free_custom_html','free_shortcode'].includes(b.type)) {
+        const codeLabel=make('label',{},b.type==='free_shortcode'?'Shortcode':'HTML (aceita blocos <style>)');
+        const code=make('textarea',{rows:'12',spellcheck:'false'});code.value=b.value||'';
+        code.style.fontFamily='monospace';
+        code.addEventListener('focus',()=>remember());
+        code.addEventListener('input',()=>{b.value=code.value;sageCodePreviews.delete(b);sync();refreshBlock();});
+        codeLabel.appendChild(code);panel.appendChild(codeLabel);
+        if(b.type==='free_custom_html') {
+          textField(panel,b,'htmlCss','CSS adicional','textarea');
+          textField(panel,b,'htmlHeight','Altura da área HTML (120–2000 px)','number');
+          panel.appendChild(make('p',{},'JavaScript não é executado. HTML/CSS completo exige a permissão unfiltered_html do WordPress. Sem essa permissão, o conteúdo será filtrado e o CSS removido ao salvar.'));
+        } else {
+          const preview=make('button',{type:'button'},'Pré-visualizar shortcode');
+          const status=make('p',{'aria-live':'polite'},'A prévia é isolada; scripts e recursos de plugins podem exigir a página publicada.');
+          preview.onclick=async()=>{
+            preview.disabled=true;
+            try {
+              const data=new FormData();data.append('action','sage_free_code_preview');data.append('nonce',SageBuilder08.codeNonce);
+              data.append('post_id',field.closest('form')?.querySelector('[name="sage_page_id"]')?.value||'');data.append('value',b.value||'');
+              const result=await fetch(SageBuilder08.ajaxUrl,{method:'POST',body:data,credentials:'same-origin'}).then(r=>r.json());
+              if(!result.success)throw new Error(result.data?.message||'Não foi possível gerar a prévia.');
+              sageCodePreviews.set(b,result.data.html);status.textContent='Prévia atualizada.';refreshBlock();
+            }catch(error){status.textContent=error.message;}finally{preview.disabled=false;}
+          };
+          panel.appendChild(preview);panel.appendChild(status);
+        }
+      }
+      if (b.type === 'heading') {
+        const label=make('label',{},'Nível semântico do título'),select=make('select');
+        for(let level=1;level<=6;level++){const option=make('option',{value:String(level)},'H'+level);option.selected=level===(Number(b.headingLevel)||2);select.appendChild(option);}
+        select.onchange=()=>{remember();b.headingLevel=Number(select.value);sync();refreshBlock();};label.appendChild(select);panel.appendChild(label);
+      }
+      if (b.type === 'button') textField(panel,b,'ariaLabel','Rótulo acessível (opcional)');
       if (['heading', 'text', 'button', 'image', 'video', 'audio'].includes(b.type))
         textField(
           panel,
@@ -8031,6 +8101,21 @@
             if (child.type === 'button') {
               let title = make('strong', {}, ' Estilo do botão');
               row.appendChild(title);
+              // Individual column buttons use the same saved align property as standalone buttons.
+              const alignmentLabel = make('label', {}, 'Alinhamento do botão');
+              const alignmentSelect = make('select', { 'aria-label': 'Alinhamento do botão' });
+              [['left', 'Esquerda'], ['center', 'Centro'], ['right', 'Direita']].forEach(([value, label]) =>
+                alignmentSelect.appendChild(make('option', { value }, label)),
+              );
+              alignmentSelect.value = ['left', 'center', 'right'].includes(child.align) ? child.align : 'left';
+              alignmentSelect.addEventListener('change', () => {
+                remember();
+                child.align = alignmentSelect.value;
+                sync();
+                refreshBlock();
+              });
+              alignmentLabel.appendChild(alignmentSelect);
+              row.appendChild(alignmentLabel);
               for (const [key, label, typ, min, max] of [
                 ['background', 'Cor do fundo', 'color', 0, 0],
                 ['color', 'Cor do texto', 'color', 0, 0],
