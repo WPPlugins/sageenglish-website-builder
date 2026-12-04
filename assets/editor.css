@@ -1552,3 +1552,26 @@ a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-
  flex:0 1 calc((100% - var(--sage-columns-gap,20px) * (var(--sage-container-columns,2) - 1)) * var(--sage-column-share,.5))!important;
 }
 .sage-device-mobile .sage-preview-columns.sage-container-flex:not(.sage-keep-mobile)>.sage-preview-column{flex:0 1 auto!important}
+
+/* Shared responsive engine: dormant for layouts without optional metadata. */
+.sage-r{box-sizing:border-box;min-width:0;max-width:100%}
+.sage-r-body{min-width:0;max-width:100%}
+.sage-r-body>img,.sage-r-body>figure img,.sage-r-body>video{max-width:100%;height:auto}
+.sage-builder-page:has(>.sage-r){display:flex;flex-direction:column}
+.sage-builder-column:has(>.sage-r),.sage-builder-column-content:has(>.sage-r){display:flex;flex-direction:column}
+
+.sage-canvas{display:flex;flex-direction:column}.sage-drop-bottom{order:1001}
+.sage-responsive-controls{margin:16px 0;padding:12px;border:1px solid #64748b;border-radius:6px}
+.sage-responsive-controls summary{font-weight:700;cursor:pointer}
+.sage-responsive-controls label{display:block;margin:8px 0}
+.sage-responsive-controls input,.sage-responsive-controls select{width:100%}
+.sage-responsive-controls p{font-size:12px}
+
+.sage-builder-column-main:has(>.sage-r){display:flex!important;flex-direction:column}
+
+.sage-responsive-controls label[hidden]{display:none!important}
+.sage-responsive-controls label small{display:block;font-size:11px;color:inherit;opacity:.8}
+
+.sage-global-manager{padding:12px;border:1px solid #cbd5e1;margin-bottom:12px}.sage-global-manager details{padding:8px 0}.sage-global-manager label{display:block;margin:8px 0}.sage-global-manager input:not([type=checkbox]),.sage-global-manager select{max-width:100%;display:block}.sage-global-manager summary{cursor:pointer;font-weight:600}.sage-cell-controls label{display:block;margin:6px 0}.sage-cell-controls input,.sage-cell-controls select{display:block;max-width:100%}
+
+[data-sage-global-use]{outline:2px dashed #7c3aed;outline-offset:2px}

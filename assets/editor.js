@@ -60,8 +60,10 @@
     'codesnippet',
     'free_custom_html',
     'free_shortcode',
+    'shared_component',
     'sidebar_drawer',
   ]);
+  let paletteDragging=null,paletteInsert=null;
   let items = [],
     sageLayoutValid = true;
   try {
@@ -121,6 +123,7 @@
     codesnippet: 'Bloco de Código Free',
     free_custom_html: 'Custom HTML — HTML personalizado',
     free_shortcode: 'Shortcode — Código curto',
+    shared_component: 'Componente sincronizado Pro',
     sidebar_drawer: 'Sidebar Recolhível',
     pricing: 'Tabela de Preços',
     accordion: 'Sanfona',
@@ -756,18 +759,23 @@
   let pricingCell = null;
   function layoutEntries(layout) {
     const entries = [];
-    layout.forEach((item, index) => {
-      entries.push([item, [index]]);
-      if (['columns', 'grid'].includes(item?.type) && Array.isArray(item.columns)) {
-        item.columns.forEach((children, cell) => {
-          if (Array.isArray(children)) children.forEach((child, block) => entries.push([child, [index, cell, block]]));
-        });
-      }
-    });
+    const visit = (list, prefix = [], depth = 0) => {
+      if (!Array.isArray(list) || depth > 8) return;
+      list.forEach((item, index) => {
+        const path = [...prefix, index];
+        entries.push([item, path]);
+        if (['columns', 'grid'].includes(item?.type))
+          (item.columns || []).forEach((children, cell) => visit(children, [...path, cell], depth + 1));
+      });
+    };
+    visit(layout);
     return entries;
   }
   function itemAtPath(layout, path) {
-    return path.length === 1 ? layout[path[0]] : layout[path[0]]?.columns?.[path[1]]?.[path[2]];
+    if (!Array.isArray(path) || path.length % 2 !== 1) return undefined;
+    let item = layout[path[0]];
+    for (let i = 1; i < path.length; i += 2) item = item?.columns?.[path[i]]?.[path[i+1]];
+    return item;
   }
   const initialPricingLayout = JSON.parse(JSON.stringify(items));
   layoutEntries(items).forEach(([item, path]) => {
@@ -884,7 +892,7 @@
   // Existing layouts and every Pro edit/delete/duplicate retain the strict checks.
   function safeInitialMixedProjection(type, operations, projected) {
     if (initialPricingLayout.length !== 0 || !operations.every(op => op.action === 'insert' && Array.isArray(op.path) && !op.path.length)) return false;
-    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode']);
+    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode','shared_component']);
     const isFreeBlock = block => freeNames.has(block?.type) && !(block?.type === 'divider' && sageExtension(block)?.valid(block));
     const onlyPro = items.filter(block => !isFreeBlock(block));
     const containsFree = items.some(block => isFreeBlock(block));
@@ -895,7 +903,9 @@
   // Pricing predates structured widgets and its editor intentionally has no valid().
   // Validate its append shape locally instead of calling a missing method.
   // The PHP Pro validator remains the authority when committing the save.
-  function validQueuedPricing(item) {
+  function validQueuedPricing(original) {
+    if (original?.sageResponsive && !window.SageResponsive.sanitize(original.sageResponsive)) return false;
+    const item = window.SageResponsive.strip(original);
     const limits = { name: 120, price: 80, currency: 20, period: 80,
       description: 1600, features: 1600, buttonText: 100, url: 400 };
     if (!item || item.type !== 'pricing' || typeof item.highlight !== 'boolean') return false;
@@ -921,7 +931,7 @@
     for (let i = 0; i < initialPricingLayout.length; i++) {
       if (JSON.stringify(items[i]) !== JSON.stringify(initialPricingLayout[i])) return null;
     }
-    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode']);
+    const freeNames = new Set(['heading','text','button','image','gallery','divider','spacer','columns','grid','video','audio','iconbox','iconlist','socialicons','sidebar_drawer','starrating','imagecompare','simpletable','blockquote','breadcrumbs','sitelogo','locationmap','businesshours','contactcard','backtotop','sectionanchor','eventcard','printpage','sectionindex','simplefaq','noticebox','teamprofile','simplesteps','filedownload','codesnippet','free_custom_html','free_shortcode','shared_component']);
     const appended = items.slice(initialPricingLayout.length);
     if (appended.length > 150) return null;
     let proCount = 0;
@@ -1228,19 +1238,21 @@
       );
   }
   function take(path) {
-    return path.length === 1 ? items[path[0]] : items[path[0]]?.columns?.[path[1]]?.[path[2]];
+    return itemAtPath(items, path);
   }
   function move(from, to) {
     if (!from || !to || JSON.stringify(from) === JSON.stringify(to)) return;
     let obj = take(from);
     if (!obj) return;
     if (!canMoveItem(obj)) return;
-    if (['columns', 'grid'].includes(obj.type) && to.length === 3) return;
-    let dest = to.length === 1 ? items : items[to[0]]?.columns?.[to[1]];
+    if (from.every((part, i) => to[i] === part) && to.length > from.length) return;
+    const subtreeDepth = node => ['columns', 'grid'].includes(node?.type) ? 1 + Math.max(0, ...(node.columns || []).flat().map(subtreeDepth)) : 0;
+    if ((to.length - 1) / 2 + subtreeDepth(obj) > 8) return;
+    let dest = to.length === 1 ? items : take(to.slice(0,-2))?.columns?.[to[to.length-2]];
     if (!dest) return;
-    if (dest.length >= (to.length === 1 ? 150 : 25)) return;
+    let origin = from.length === 1 ? items : take(from.slice(0,-2))?.columns?.[from[from.length-2]];
+    if (!origin || (origin !== dest && dest.length >= (to.length === 1 ? 150 : 25))) return;
     remember();
-    let origin = from.length === 1 ? items : items[from[0]].columns[from[1]];
     origin.splice(from[from.length - 1], 1);
     let idx = to[to.length - 1];
     if (origin === dest && from[from.length - 1] < idx) idx--;
@@ -1265,7 +1277,7 @@
       return path;
     };
     el.addEventListener('dragover', (e) => {
-      if (!dragging) return;
+      if (!dragging&&!paletteDragging) return;
       e.preventDefault();
       e.stopPropagation();
       clearDropMarks();
@@ -1285,7 +1297,7 @@
       e.stopPropagation();
       const dest = targetPath(e);
       clearDropMarks();
-      if (dragging) move(dragging, dest);
+      if(paletteDragging){const entry=paletteDragging;paletteDragging=null;paletteInsert?.(dest,entry);}else if (dragging) move(dragging, dest);
       dragging = null;
     });
   }
@@ -1430,6 +1442,7 @@
   }
   const sync = () => {
     field.value = JSON.stringify(items);
+    sageScheduleLive();
     sageUpdateSaveStatus();
   };
   window.addEventListener('beforeunload', function (event) {
@@ -2402,7 +2415,7 @@
         if (blocked) return { ok: false, reason: blocked };
         const flat = type === 'cta' || type === 'testimonial' || type === 'notice' || type === 'progress' || type === 'counter' || type === 'countdown' || type === 'flipbox' || type === 'carousel' || type === 'hotspot' || type === 'contact' || type === 'tooltip' || type === 'modal' || type === 'timeline' || type === 'compare' || type === 'circle' || type === 'rating' || type === 'animated' || type === 'badge' || type === 'highlightbox' || type === 'quotecard' || type === 'trustseal' || type === 'alertstrip' || type === 'infocard' || type === 'stepbadge' || type === 'progressbar' || type === 'captiondivider' || type === 'trendmetric' || type === 'discountmeter' || type === 'goaltracker' || type === 'ringmeter' || type === 'thermogauge' || type === 'trafficlight' || type === 'priorityflag' || type === 'deadlinebadge' || type === 'stockmeter' || type === 'satisfaction' || type === 'batterylevel' || type === 'wifisignal' || type === 'heartscore' || type === 'qualityscale' || type === 'riskscale' || type === 'occupancy' || type === 'moodscale' || type === 'speedometer' || type === 'medalrank' || type === 'servicestatus' || type === 'projectstatus' || type === 'deliverystatus' || type === 'paymentstatus' || type === 'approvalstatus' || type === 'verificationstatus' || type === 'slastatus' || type === 'connectionstatus' || type === 'backupstatus' || type === 'maintenancestatus' || type === 'publicationstatus' || type === 'syncstatus' || type === 'auditstatus' || type === 'deploymentstatus' || type === 'homologationstatus' || type === 'reviewstatus' || type === 'enrollmentstatus' || type === 'supportstatus' || type === 'npsscore' || type === 'safetyindex' || type === 'reliability' || type === 'gradient' || type === 'ticker' || type === 'floating' || type === 'copybutton' || type === 'featurelist' || type === 'profilecard' || type === 'statcard' || type === 'datatable' || type === 'searchbar' || type === 'whatsapp' || type === 'downloadbutton' || type === 'divider' || type === 'signal' || type === 'steps';
         const wholeItem = type === 'navmenu' || type === 'pro-gallery';
-        const next = wholeItem ? clone(value) : flat ? { ...item, ...value } : { ...item, items: value };
+        const next = wholeItem ? { ...clone(value), ...(item.sageResponsive ? { sageResponsive: clone(item.sageResponsive) } : {}) } : flat ? { ...item, ...value } : { ...item, items: value };
         if (!sageExtension(item)?.valid(next)) return {
           ok: false,
           reason: type === 'steps' ? 'Confira o rótulo, as etapas, a largura e a cor.' : type === 'signal' ? 'Confira o rótulo, o nível, a largura e a cor.' : type === 'divider' ? 'Confira o texto, a espessura, a largura e a cor.' : type === 'quotecard' || type === 'trustseal' || type === 'alertstrip' || type === 'infocard' || type === 'stepbadge' || type === 'progressbar' || type === 'captiondivider' || type === 'trendmetric' || type === 'discountmeter' || type === 'goaltracker' || type === 'ringmeter' || type === 'thermogauge' || type === 'trafficlight' || type === 'priorityflag' || type === 'deadlinebadge' || type === 'stockmeter' || type === 'satisfaction' || type === 'batterylevel' || type === 'wifisignal' || type === 'heartscore' || type === 'qualityscale' || type === 'riskscale' || type === 'occupancy' || type === 'moodscale' || type === 'speedometer' || type === 'medalrank' || type === 'servicestatus' || type === 'projectstatus' || type === 'deliverystatus' || type === 'paymentstatus' || type === 'approvalstatus' || type === 'verificationstatus' || type === 'slastatus' || type === 'connectionstatus' || type === 'backupstatus' || type === 'maintenancestatus' || type === 'publicationstatus' || type === 'syncstatus' || type === 'auditstatus' || type === 'deploymentstatus' || type === 'homologationstatus' || type === 'reviewstatus' || type === 'enrollmentstatus' || type === 'supportstatus' || type === 'npsscore' || type === 'safetyindex' || type === 'reliability' || type === 'gradient' || type === 'ticker' || type === 'floating' || type === 'copybutton' || type === 'featurelist' || type === 'profilecard' || type === 'statcard' || type === 'datatable' || type === 'searchbar' || type === 'whatsapp' || type === 'downloadbutton' ? 'Confira a citação, o arredondamento, o tamanho e a cor.' : type === 'highlightbox' ? 'Confira a mensagem, o arredondamento, o tamanho e a cor.' : type === 'badge' ? 'Confira o texto, o arredondamento, o tamanho e a cor.' : type === 'animated' ? 'Confira o texto, a velocidade, o tamanho e a cor.' : type === 'rating' ? 'Confira o rótulo, a nota, a largura e a cor.' : type === 'circle' ? 'Confira o rótulo, percentual, tamanho e a cor.' : type === 'compare' ? 'Confira o título, os textos antes/depois e a cor.' : type === 'timeline' ? 'Confira a data, o título, a descrição e a cor do Marco.' : type === 'modal' ? 'Confira os textos e a cor do Popup.' : type === 'tooltip' ? 'Confira os textos, a posição e a cor da Dica Interativa.' : type === 'contact' ? 'Confira os textos e a cor do Formulário.' : type === 'hotspot' ? 'Confira a imagem e os pontos interativos.' : type === 'carousel' ? 'Confira os slides e as opções do Carrossel.' : type === 'flipbox' ? 'Confira os textos e a cor do Flip Box.' : type === 'countdown' ? 'Confira os textos, a cor e o prazo em UTC.' : type === 'counter' ? 'Confira os textos, os números com até duas casas decimais e a duração de 0 a 10000 ms.' : type === 'progress' ? 'Confira o rótulo e informe um número inteiro de 0 a 100.'
@@ -2440,7 +2453,7 @@
     const adapter = sageExtension(item);
     if (item?.type !== 'pricing' || !adapter || previous?.type !== item.type || historyCardIds.get(item) !== current.selection) return false;
     // Compare everything except this card before retaining existing DOM handlers and object references.
-    const siblings = path.length === 1 ? target.items : target.items[path[0]].columns[path[1]];
+    const siblings = path.length === 1 ? target.items : itemAtPath(target.items,path.slice(0,-2)).columns[path[path.length-2]];
     const index = path[path.length - 1];
     siblings[index] = item;
     const unchanged = JSON.stringify(target.items) === JSON.stringify(items);
@@ -2524,7 +2537,36 @@
       }
     });
   }
+  var sagePublicLive = false, sageLiveTimer = null, sageLiveAbort = null;
+  function sageScheduleLive() {
+    if (!sagePublicLive) return;
+    clearTimeout(sageLiveTimer); if (sageLiveAbort) sageLiveAbort.abort();
+    const frame=root.querySelector('.sage-public-live-frame'), status=root.querySelector('.sage-public-live-status');
+    if (!frame || !status) return;
+    status.textContent='Atualizando prévia pública…';
+    sageLiveTimer=setTimeout(async()=>{
+      const controller=new AbortController();sageLiveAbort=controller;
+      try {
+        const form=field.closest('form');
+        const payload=new URLSearchParams({action:'sage_responsive_preview',nonce:window.SageBuilder08?.responsiveNonce||'',post_id:form.querySelector('[name="sage_page_id"]').value,layout:JSON.stringify(items),wire:JSON.stringify(mixedEnvelope())});
+        const response=await fetch(window.SageBuilder08.ajaxUrl,{method:'POST',credentials:'same-origin',body:payload,signal:controller.signal});
+        const result=await response.json();
+        if (!response.ok || !result.success) throw Error(result.data?.message||'Prévia indisponível.');
+        if (!frame.isConnected) return;
+        frame.srcdoc=result.data.html;status.textContent='Prévia pública ao vivo · sem salvar';
+      } catch(error) { if (error.name!=='AbortError' && status.isConnected) status.textContent=error.message; }
+    },350);
+  }
+  const sagePreviewWidths = {desktop:1280,tablet:768,mobile:390};
+  function sageResponsiveDevice(item) {
+    const bp=item.sageResponsive?.breakpoints || {tablet:1024,mobile:767};
+    const width=sagePreviewWidths[device];
+    return width<=bp.mobile?'mobile':width<=bp.tablet?'tablet':'desktop';
+  }
   function preview(b, interactive = true) {
+    return window.SageResponsive.wrap(b, previewContent(b, interactive), sageResponsiveDevice(b));
+  }
+  function previewContent(b, interactive = true) {
     const extension = sageExtension(b);
     if (extension) {
       try { return extension.preview(clone(b)); }
@@ -2576,6 +2618,12 @@
       n = make('iframe', { title: 'HTML personalizado', sandbox: 'allow-forms', referrerpolicy: 'no-referrer' });
       n.style.cssText = 'display:block;width:100%;border:0;height:'+Math.min(2000,Math.max(120,Number(b.htmlHeight)||480))+'px';
       n.srcdoc = sageCodeDocument(String(b.value || ''), String(b.htmlCss || ''));
+    } else if(b.type==='shared_component'){
+      n=make('div',{className:'sage-component-widget-preview'},'Selecione uma origem na biblioteca de componentes.');
+      if(window.SageComponentStudio&&/^[1-9][0-9]*$/.test(b.value||'')){
+        const frame=make('iframe',{title:'Pré-visualização do componente sincronizado',sandbox:'',referrerpolicy:'no-referrer'});frame.style.cssText='width:100%;height:240px;border:0';n.replaceChildren(frame);const source=b.value;
+        window.SageComponentStudio.preview(source).then(html=>{if(b.value===source&&frame.isConnected)frame.srcdoc=sageCodeDocument(html,'');}).catch(error=>{if(frame.isConnected)n.textContent=error.message;});
+      }
     } else if (b.type === 'free_shortcode') {
       n = make('div', { className: 'sage-free-shortcode-preview' }, String(b.value || 'Insira um shortcode nas propriedades.'));
       if (sageCodePreviews.has(b)) {
@@ -3242,6 +3290,7 @@
         }
         if (b.type === 'columns' && n.classList.contains('sage-custom-widths'))
           c.style.flex = sageColumnWidths(b)[ci] + ' 1 0%';
+        window.SageContainers.apply(c, b, ci, sageResponsiveDevice(b));
         let topIndex = interactive ? items.indexOf(b) : -1;
         n.style.gap = (b.columnGap ?? 20) + 'px';
         if (b.type === 'columns') {
@@ -3316,6 +3365,11 @@
               ? 'Arraste para reordenar ou mover para outra coluna'
               : 'Widget legado Pro protegido',
           });
+          wrap.style.order = String(window.SageResponsive.effective(child.sageResponsive, sageResponsiveDevice(child)).order || 0);
+          const individualFlex = window.SageResponsive.effective(child.sageResponsive, sageResponsiveDevice(child));
+          for (const [key, prop] of Object.entries({flexItemGrow:'flex-grow',flexItemShrink:'flex-shrink',flexItemBasis:'flex-basis',flexItemAlign:'align-self'})) {
+            if (individualFlex[key] !== undefined) wrap.style.setProperty(prop, String(individualFlex[key]), 'important');
+          }
           const toolbar = make('div', { className: 'sage-column-item-toolbar' });
           toolbar.addEventListener('click', (e) => e.stopPropagation());
           const handle = make(
@@ -3690,9 +3744,10 @@
     opts.forEach(([v, t]) => inp.appendChild(make('option', { value: v }, t)));
     inp.value = b[key] || '';
     inp.addEventListener('change', () => {
+      if (key === 'containerLayout') remember();
       b[key] = inp.value;
       sync();
-      refreshBlock();
+      if (key === 'containerLayout') draw(); else refreshBlock();
     });
     label.appendChild(inp);
     panel.appendChild(label);
@@ -4083,7 +4138,15 @@
         'Trecho duplicado. Confira a cópia e clique em Salvar no Sage Builder para gravar.';
   }
   let lastPersonalPaletteName = '';
+  const sageNavigatorExpansion = new WeakMap();
   function draw() {
+    paletteInsert=(dest,entry)=>{
+      if(entry.type!=='shared_component'||!window.SageComponentStudioConfig?.canManage)return;
+      const list=dest.length===1?items:take(dest.slice(0,-2))?.columns?.[dest[dest.length-2]];
+      if(!Array.isArray(list)||list.length>=(dest.length===1?150:25))return;
+      remember();list.splice(Math.min(dest[dest.length-1],list.length),0,{type:'shared_component',value:''});selected=dest[0];selectedExtensionPath=null;sync();draw();
+    };
+
     extensionSession = null;
     if (selectedExtensionPath && (selectedExtensionPath[0] !== selected || !sageExtension(take(selectedExtensionPath)))) selectedExtensionPath = null;
     const priorSidebar = root.querySelector('.sage-sidebar');
@@ -4161,12 +4224,14 @@
           'codesnippet',
     'free_custom_html',
     'free_shortcode',
+    'shared_component',
           'sidebar_drawer',
         ].includes(type)
       ) {
         alert(ui("Este elemento está reservado para outra edição do Sage Page Builder."));
         return;
       }
+      if(type==='shared_component'&&!window.SageComponentStudioConfig?.canManage)return;
       remember();
       items.push({
         type,
@@ -4337,6 +4402,14 @@
       devices.appendChild(b);
     });
     bar.appendChild(devices);
+    const liveToggle=make('button',{type:'button',className:'button sage-live-preview-toggle','aria-pressed':String(sagePublicLive)},sagePublicLive?'Voltar ao canvas':'Prévia pública ao vivo');
+    liveToggle.onclick=()=>{sagePublicLive=!sagePublicLive;if(!sagePublicLive){clearTimeout(sageLiveTimer);sageLiveAbort?.abort();}draw();};
+    bar.appendChild(liveToggle);
+    const previewWidthLabel=make('label', {}, 'Largura da prévia (px) ');
+    const previewWidth=make('input',{type:'number',min:'320',max:'2560','aria-label':'Largura da prévia (px)'});
+    previewWidth.value=String(sagePreviewWidths[device]);
+    previewWidth.onchange=()=>{const value=Number(previewWidth.value);if(Number.isInteger(value)&&value>=320&&value<=2560){sagePreviewWidths[device]=value;draw();}};
+    previewWidthLabel.appendChild(previewWidth);bar.appendChild(previewWidthLabel);
     // Quick visual review: no post update and no modification to stored layout.
     const quickPreviewButton = make(
       'button',
@@ -4511,6 +4584,7 @@
       ['Conteúdo', ['heading', 'text', 'button', 'image', 'iconbox', 'iconlist', 'socialicons', 'starrating', 'imagecompare', 'simpletable', 'blockquote', 'breadcrumbs', 'sitelogo', 'businesshours', 'contactcard', 'backtotop', 'sectionanchor', 'eventcard', 'printpage', 'sectionindex', 'simplefaq', 'noticebox', 'teamprofile', 'simplesteps', 'filedownload', 'codesnippet', 'free_custom_html', 'free_shortcode']],
       ['Mídia', ['gallery', 'video', 'audio', 'locationmap']],
     ];
+    if(window.SageComponentStudioConfig?.canManage)categories.push(['Componentes sincronizados',['shared_component']]);
     const proWidgets = [];
     const catalogAvailable = type => {
       const entry = window.SageBuilderResourceManifest?.[type];
@@ -4586,6 +4660,10 @@
           'data-sage-provider': provider,
           'data-search': (paletteLabel + ' ' + category).toLowerCase(),
         });
+        if(type==='shared_component'){
+          btn.draggable=true;btn.ondragstart=e=>{if(!window.SageComponentStudioConfig?.canManage){e.preventDefault();return;}dragging=null;paletteDragging={type,provider};e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain','sage-component-widget');};
+          btn.ondragend=()=>{paletteDragging=null;clearDropMarks();};
+        }
         btn.appendChild(
           make(
             'span',
@@ -4722,7 +4800,8 @@
     palette.appendChild(paletteGroups);
     palette.appendChild(sageNoResults);
     canvas = make('div', { className: 'sage-canvas sage-device-' + device });
-    canvas.appendChild(make('h3', {}, 'Prévia da página'));
+    canvas.style.width=sagePreviewWidths[device]+'px';canvas.style.maxWidth='none';
+    canvas.appendChild(make('h3', {style:'order:-1001'}, 'Prévia da página'));
     items.forEach((item, i) => {
       let row = make('div', {
         className: 'sage-block' + (selected === i ? ' selected' : ''),
@@ -4741,7 +4820,7 @@
       );
       const pricingActions = item.type === 'pricing' && pricingOrigins.has(item) && sagePricingSaveAvailable();
       const structuredActions = structuredTypes.includes(item.type) && pricingOrigins.has(item) && structuredSaveAvailable(item.type);
-      const cardActions = (SAGE_FREE_WIDGET_TYPES.has(item.type) && (mixedSaveEnabled() || !protectsPro(item))) || pricingActions || structuredActions;
+      const cardActions = item.type==='shared_component'&&!window.SageComponentStudioConfig?.canManage?false:(SAGE_FREE_WIDGET_TYPES.has(item.type) && (mixedSaveEnabled() || !protectsPro(item))) || pricingActions || structuredActions;
       duplicate.disabled = !cardActions;
       duplicate.title = duplicate.disabled
         ? ui("Widget legado disponível somente para visualização na edição Free")
@@ -4795,6 +4874,7 @@
         draw();
       };
       top.appendChild(del);
+      row.style.order = String(window.SageResponsive.effective(item.sageResponsive, sageResponsiveDevice(item)).order || 0);
       row.appendChild(top);
       let render = make('div', { className: 'sage-block-render' });
       if (sageExtension(item)) render.setAttribute('data-sage-extension-path', JSON.stringify([i]));
@@ -4885,14 +4965,15 @@
         make(
           'p',
           { className: 'sage-selected-name' },
-          selected + 1 + ' · ' + widgetLabel(items[selected]),
+          (selectedExtensionPath || [selected]).map(n => n + 1).join('.') + ' · ' + widgetLabel(extensionSelection || items[selected]),
         ),
       );
     if (selected < 0 || !items[selected])
       panel.appendChild(make('p', {}, 'Clique em um elemento para editar.'));
     else {
-      let b = items[selected];
+      let b = extensionSelection || items[selected];
       if (b.type === 'columns' || b.type === 'grid') {
+        panel.appendChild(window.SageContainers.controls(b, {device: sageResponsiveDevice(b), change(next) { remember(); b.sageCells=next; sync(); draw(); }}));
         let quick = make('div', { className: 'sage-layout-quick' });
         quick.appendChild(make('h3', {}, '⚙ Layout das colunas — ALINHAMENTO'));
         quick.appendChild(
@@ -4954,6 +5035,13 @@
         quick.appendChild(row);
         panel.appendChild(quick);
       }
+      if(b.type==='shared_component'){
+        const label=make('label',{},'Origem do componente sincronizado'),select=make('select',{'aria-label':'Origem do componente sincronizado'}),blank=make('option',{value:''},'Selecione um componente');select.append(blank);
+        const sources=window.SageComponentStudioConfig?.sources||[];for(const source of sources)select.append(make('option',{value:String(source.id)},source.title+' (#'+source.id+')'));
+        if(b.value&&!sources.some(source=>String(source.id)===b.value))select.append(make('option',{value:b.value},'Origem #'+b.value));select.value=b.value||'';select.disabled=!window.SageComponentStudioConfig?.canManage;
+        select.onchange=()=>{remember();b.value=select.value;sync();refreshBlock();};label.append(select);panel.append(label);
+        if(window.SageComponentStudio){const detach=make('button',{type:'button'},'Converter em conteúdo independente');detach.disabled=!window.SageComponentStudioConfig?.canManage||!b.value;detach.onclick=async()=>{try{const layout=await window.SageComponentStudio.api('detach',{id:b.value});if(!layout.length||layout.length>25)throw new Error('Estrutura incompatível para desvincular aqui.');const path=selectedExtensionPath?.slice()||[selected];if(take(path)!==b)throw new Error('A seleção mudou.');const list=path.length===1?items:take(path.slice(0,-2))?.columns[path[path.length-2]];if(!list||list.length-1+layout.length>(path.length===1?150:25))throw new Error('Limite de elementos.');remember();list.splice(path[path.length-1],1,...layout);selectedExtensionPath=null;sync();draw();}catch(error){alert(error.message);}};panel.append(detach);}
+      }
       if (['free_custom_html','free_shortcode'].includes(b.type)) {
         const codeLabel=make('label',{},b.type==='free_shortcode'?'Shortcode':'HTML (aceita blocos <style>)');
         const code=make('textarea',{rows:'12',spellcheck:'false'});code.value=b.value||'';
@@ -4979,6 +5067,7 @@
             }catch(error){status.textContent=error.message;}finally{preview.disabled=false;}
           };
           panel.appendChild(preview);panel.appendChild(status);
+          document.dispatchEvent(new CustomEvent('sage:shortcode-controls',{detail:{panel,textarea:code,preview}}));
         }
       }
       if (b.type === 'heading') {
@@ -7185,6 +7274,7 @@
               b.columns[count - 1].push(...b.columns.slice(count).flat());
               b.columns.length = count;
             }
+            window.SageContainers.resize(b);
             delete b.columnWidths;
             sync();
             draw();
@@ -7204,9 +7294,11 @@
             'Criar contêiner: Imagem · Texto · Botão',
           );
           starter.onclick = () => {
-            if (items.length >= 150) return alert('Limite de 150 elementos atingido.');
+            const targetPath = selectedExtensionPath || [selected];
+            const siblings = targetPath.length === 1 ? items : take(targetPath.slice(0,-2)).columns[targetPath[targetPath.length-2]];
+            if (siblings.length >= (targetPath.length === 1 ? 150 : 25)) return;
             remember();
-            items.splice(selected + 1, 0, {
+            siblings.splice(targetPath[targetPath.length-1] + 1, 0, {
               type: 'columns',
               value: '',
               columns: [
@@ -7221,7 +7313,8 @@
               mobileStack: true,
               verticalAlign: 'start',
             });
-            selected++;
+            if (selectedExtensionPath) selectedExtensionPath = [...selectedExtensionPath.slice(0,-1), selectedExtensionPath[selectedExtensionPath.length-1] + 1];
+            else selected++;
             sync();
             draw();
           };
@@ -7245,6 +7338,7 @@
             b.gridCols = Number(colInput.value);
             let minCells = b.gridCols * (b.gridRows || 2);
             while (b.columns.length < minCells) b.columns.push([]);
+            window.SageContainers.resize(b);
             sync();
             draw();
           };
@@ -7268,8 +7362,10 @@
             if (b.columns.length > count) {
               let extra = b.columns.slice(count).flat();
               b.columns = b.columns.slice(0, count);
+              window.SageContainers.resize(b);
               if (extra.length) b.columns[b.columns.length - 1].push(...extra);
             }
+            window.SageContainers.resize(b);
             sync();
             draw();
           };
@@ -7980,6 +8076,7 @@
                             ? 'none'
                             : 0),
                   );
+              if (b.sageCells) b.sageCells.splice(ci+1,0,clone(b.sageCells[ci]||{}));
               b.columns.splice(ci + 1, 0, clone(b.columns[ci]));
               delete b.columnWidths;
               sync();
@@ -8033,6 +8130,7 @@
                 'columnEntranceRepeats',
               ])
                 if (Array.isArray(b[key])) b[key].splice(ci, 1);
+              if (b.sageCells) b.sageCells.splice(ci,1);
               b.columns.splice(ci, 1);
               delete b.columnWidths;
               if (b.columns.length !== 2) delete b.firstColumnWidth;
@@ -8088,6 +8186,7 @@
               sync();
               refreshBlock();
             };
+            if (SAGE_FREE_WIDGET_TYPES.has(child.type) && !sageExtension(child)) row.appendChild(window.SageResponsive.controls(child, { device, flexChild: true, change(next) { remember(); if (Object.keys(next).length) child.sageResponsive = next; else delete child.sageResponsive; sync(); draw(); } }));
             row.appendChild(inp);
             if (child.type === 'button') {
               let link = make('input', { type: 'url', placeholder: 'https://...' });
@@ -8717,22 +8816,151 @@
       panel.appendChild(tabs);
       names.forEach(([key]) => panel.appendChild(panes[key]));
     }
+    const responsiveTarget = selectedExtension || (selected >= 0 && items[selected]) ? (extensionSelection || items[selected]) : null;
+    if (responsiveTarget) {
+      const enabled = responsiveTarget.type==='shared_component'&&!window.SageComponentStudioConfig?.canManage?false:(selectedExtension ? mixedSaveEnabled() : SAGE_FREE_WIDGET_TYPES.has(responsiveTarget.type));
+      if (enabled) panel.appendChild(window.SageResponsive.controls(responsiveTarget, {
+        device,
+        change(next) { remember(); if (Object.keys(next).length) responsiveTarget.sageResponsive = next; else delete responsiveTarget.sageResponsive; sync(); draw(); }
+      }));
+    }
     let leftSidebar = make('aside', {
       className:
         'sage-sidebar' + (selected >= 0 && items[selected] ? ' is-editing' : ' is-browsing'),
       'aria-label': ui("Elementos e configurações"),
     });
-    leftSidebar.append(palette, panel);
+    if(window.SageDynamicStudio)leftSidebar.appendChild(window.SageDynamicStudio.manager({insert(code){if(items.length>=150)return;remember();items.push({type:'free_shortcode',value:code});selected=items.length-1;selectedExtensionPath=null;sync();draw();}}));
+    if (window.SageGlobalStyles) leftSidebar.appendChild(window.SageGlobalStyles.manager());
+    if(window.SageComponentStudio)leftSidebar.appendChild(window.SageComponentStudio.manager({
+      snapshot(){const value=selectedExtensionPath?take(selectedExtensionPath):items[selected];return JSON.parse(JSON.stringify(value?[value]:items));},
+      insert(id){if(items.length>=150)return;remember();items.push({type:'shared_component',value:String(id)});selected=items.length-1;selectedExtensionPath=null;sync();draw();}
+    }));
+    if (window.SageDesignBridge) leftSidebar.appendChild(window.SageDesignBridge.manager({
+      insert(code) {if(items.length>=150)return;remember();items.push({type:'free_shortcode',value:code});selected=items.length-1;selectedExtensionPath=null;sync();draw();},
+      async detach(resolve) {
+        const path=selectedExtensionPath?.slice()||[selected],before=take(path);
+        if(before?.type!=='free_shortcode')throw new Error('Selecione o shortcode de um componente.');
+        const layout=await resolve(before.value);
+        if(take(path)!==before)throw new Error('A seleção mudou. Tente novamente.');
+        const list=path.length===1?items:take(path.slice(0,-2))?.columns[path[path.length-2]];
+        if(!list||!Array.isArray(layout)||list.length-1+layout.length>(path.length===1?150:25)||layoutEntries(items).length+layoutEntries(layout).length>4650)throw new Error('A estrutura excede os limites do editor.');
+        remember();list.splice(path[path.length-1],1,...layout);selectedExtensionPath=null;sync();draw();
+      }
+    }));
+
+    leftSidebar.append(palette);
+    if (mixedSaveEnabled()) {
+      const navigator = make('details', {});
+      navigator.open = true;
+      navigator.appendChild(make('summary', {}, 'Estrutura de containers'));
+      const tree = make('div', { className: 'sage-structure-tree' });
+      tree.setAttribute('role', 'group');
+      tree.setAttribute('aria-label', 'Estrutura da página');
+      tree.addEventListener('keydown', event => {
+        if (event.target.tagName !== 'SUMMARY') return;
+        const row = event.target, node = row.parentElement;
+        const rows = [...tree.querySelectorAll('summary')].filter(summary => {
+          for (let parent = summary.parentElement.parentElement; parent && parent !== tree; parent = parent.parentElement) {
+            if (parent.tagName === 'DETAILS' && !parent.open) return false;
+          }
+          return true;
+        });
+        let focus;
+        if (event.key === 'ArrowRight') { node.open = true; sageNavigatorExpansion.set(node.sageItem, true); }
+        else if (event.key === 'ArrowLeft') {
+          if (node.open) { node.open = false; sageNavigatorExpansion.set(node.sageItem, false); }
+          else focus = node.parentElement.closest('details')?.querySelector(':scope > summary');
+        } else if (event.key === 'ArrowDown') focus = rows[rows.indexOf(row) + 1];
+        else if (event.key === 'ArrowUp') focus = rows[rows.indexOf(row) - 1];
+        else if (event.key === 'Home') focus = rows[0];
+        else if (event.key === 'End') focus = rows[rows.length - 1];
+        else return;
+        event.preventDefault(); if (focus) focus.focus();
+      });
+      const branch = (list, prefix = []) => {
+        list.forEach((item, index) => {
+          const path = [...prefix, index];
+          const node = make('details', {});
+          node.sageItem = item;
+          node.open = sageNavigatorExpansion.get(item) !== false;
+          node.addEventListener('toggle', () => sageNavigatorExpansion.set(item, node.open));
+          node.style.marginLeft = prefix.length ? '12px' : '0';
+          const row = make('summary', {}, item.type + ' · ' + (index + 1));
+          row.draggable = canMoveItem(item);
+          row.addEventListener('dragstart', e => { e.stopPropagation(); dragging = path; e.dataTransfer.setData('text/plain', JSON.stringify(path)); });
+          row.addEventListener('dragend', () => { dragging = null; clearDropMarks(); });
+          bindDrop(row, path);
+          node.appendChild(row);
+          if ((SAGE_FREE_WIDGET_TYPES.has(item.type) && !sageExtension(item)) || (sageExtension(item) && canMoveItem(item))) {
+            const edit = make('button', { type: 'button' }, 'Editar elemento');
+            edit.addEventListener('click', () => {
+              selected = path[0]; selectedExtensionPath = path; extensionSession = null; draw();
+            });
+            node.appendChild(edit);
+          }
+          if (canMoveItem(item)) {
+            for (const [label, offset] of [['Mover acima', -1], ['Mover abaixo', 2]]) {
+              const action = make('button', { type: 'button' }, label);
+              action.disabled = offset < 0 ? index === 0 : index === list.length - 1;
+              action.addEventListener('click', () => move(path, [...prefix, index + offset]));
+              node.appendChild(action);
+            }
+            if (prefix.length) {
+              const lift = make('button', { type: 'button' }, 'Mover para nível principal');
+              lift.addEventListener('click', () => move(path, [items.length])); node.appendChild(lift);
+            }
+            const duplicate = make('button', { type: 'button' }, 'Duplicar estrutura');
+            duplicate.addEventListener('click', () => {
+              if (list.length >= (prefix.length ? 25 : 150) || layoutEntries(items).length + layoutEntries([item]).length > 4650) return;
+              remember(); list.splice(index + 1, 0, clone(item)); draw(); sync();
+            });
+            node.appendChild(duplicate);
+          }
+          if (['columns', 'grid'].includes(item.type)) (item.columns || []).forEach((children, cell) => {
+            const slot = make('div', {}, 'Célula ' + (cell + 1) + ' · soltar ao final');
+            slot.tabIndex = 0;
+            bindDrop(slot, [...path, cell, children.length]);
+            node.appendChild(slot);
+            if (path.length < 15) {
+              const add = make('button', { type: 'button' }, 'Adicionar container na célula ' + (cell + 1));
+              add.addEventListener('click', () => {
+                if (children.length >= 25 || layoutEntries(items).length >= 4650) return;
+                remember(); children.push({type: 'columns', value: '', columns: [[], []], mobileStack: true}); draw(); sync();
+              });
+              node.appendChild(add);
+            }
+            const group = make('div', { role: 'group', 'aria-label': 'Célula ' + (cell + 1) });
+            // Build descendants into their own group without changing item identity.
+            const nested = buildBranch(children, [...path, cell]);
+            group.appendChild(nested); node.appendChild(group);
+          });
+          tree.appendChild(node);
+        });
+      };
+      const buildBranch = (list, prefix) => {
+        // A temporary insertion target keeps the recursive tree in document order.
+        const start = tree.childNodes.length;
+        branch(list, prefix);
+        const fragment = document.createDocumentFragment();
+        while (tree.childNodes.length > start) fragment.appendChild(tree.childNodes[start]);
+        return fragment;
+      };
+      branch(items);
+      const end = make('div', {}, 'Soltar no nível principal');
+      bindDrop(end, [items.length]); tree.appendChild(end);
+      navigator.appendChild(tree); leftSidebar.appendChild(navigator);
+    }
+    leftSidebar.append(panel);
     // Fit the fixed 768px/390px design preview into the available editor column.
     // CSS zoom scales the *visual preview* only; block measurements and stored JSON stay unchanged.
     function sageFitDevicePreview() {
       const stage = root.querySelector('.sage-preview-stage');
       if (!stage) return;
       const viewport = stage.querySelector('.sage-preview-viewport');
-      const currentCanvas = viewport && viewport.querySelector('.sage-canvas');
+      const currentCanvas = viewport && (viewport.querySelector('.sage-public-live-frame') || viewport.querySelector('.sage-canvas'));
       if (!currentCanvas || !viewport) return;
       const mode = stage.getAttribute('data-sage-device');
-      const logicalWidth = mode === 'tablet' ? 768 : mode === 'mobile' ? 390 : 0;
+      const logicalWidth = sagePreviewWidths[mode];
       currentCanvas.style.zoom = '';
       if (!logicalWidth) return;
       const usableWidth = Math.max(0, viewport.clientWidth - 8);
@@ -8744,7 +8972,7 @@
     let previewStage = make('div', { className: 'sage-preview-stage', 'data-sage-device': device });
     let viewport = make('div', { className: 'sage-preview-viewport' });
     let deviceMeta = make('div', { className: 'sage-viewport-caption' });
-    const widths = { desktop: '100%', tablet: '768px', mobile: '390px' };
+    const widths = Object.fromEntries(Object.entries(sagePreviewWidths).map(([key,value])=>[key,value+'px']));
     deviceMeta.appendChild(
       make('strong', {}, { desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' }[device]),
     );
@@ -8752,6 +8980,13 @@
       make('span', {}, ' · ' + widths[device] + ' · Prévia aproximada / Approximate preview'),
     );
     viewport.appendChild(canvas);
+    if (sagePublicLive) {
+      canvas.hidden=true;
+      const liveStatus=make('p',{className:'sage-public-live-status',role:'status'},'Atualizando prévia pública…');
+      const liveFrame=make('iframe',{className:'sage-public-live-frame',title:'Prévia pública responsiva',sandbox:'allow-scripts',referrerpolicy:'no-referrer'});
+      liveFrame.style.cssText='display:block;border:0;max-width:none;width:'+sagePreviewWidths[device]+'px;height:850px;background:white';
+      viewport.append(liveStatus,liveFrame);
+    }
     previewStage.append(deviceMeta, viewport);
     body.append(leftSidebar, previewStage);
     root.appendChild(body);
@@ -8762,6 +8997,7 @@
       sageFitObserver = null;
     }
     window.requestAnimationFrame(sageFitDevicePreview);
+    if(sagePublicLive)sageScheduleLive();
     if (typeof ResizeObserver !== 'undefined') {
       sageFitObserver = new ResizeObserver(() =>
         window.requestAnimationFrame(sageFitDevicePreview),

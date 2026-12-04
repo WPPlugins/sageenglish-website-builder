@@ -124,6 +124,7 @@ final class Sage_Builder_Extension_Registry {
         foreach (array('api_version', 'schema_version', 'provider', 'editor_script') as $key) {
             if ($definition[$key] !== $expected[$key]) return new WP_Error('incompatible_extension', 'Unsupported extension contract.');
         }
+        if($id==='sage-pro/contact'&&is_array($definition['fields']??null)&&!array_key_exists('advanced',$definition['fields']))$definition['fields']['advanced']='object';
         if (!is_array($definition['fields']) || count($definition['fields']) !== count($expected['fields'])) return new WP_Error('incompatible_extension', 'Unsupported fields.');
         foreach ($expected['fields'] as $key => $type) {
             if (!array_key_exists($key, $definition['fields']) || $definition['fields'][$key] !== $type) return new WP_Error('incompatible_extension', 'Unsupported fields.');
@@ -146,7 +147,34 @@ final class Sage_Builder_Extension_Registry {
     public function has_saver($id) { return $this->state === 'sealed' && is_string($id) && isset($this->savers[$id]); }
     public function validate_edit($id, $incoming, $original) {
         if (!$this->has_saver($id)) return new WP_Error('layout_invalid', 'O provedor Pro não autoriza esta edição.');
-        try { return call_user_func($this->savers[$id], $incoming, $original); }
+        try {
+            // Shared presentation metadata is outside each provider's strict content
+            // schema. Validate it independently, then pass unmodified content fields
+            // to the existing validator. Never mutate the caller's saved objects.
+            $has_responsive = is_array($incoming) ? array_key_exists('sageResponsive', $incoming)
+                : ($incoming instanceof stdClass && property_exists($incoming, 'sageResponsive'));
+            if ($has_responsive) {
+                $responsive = is_array($incoming) ? $incoming['sageResponsive'] : $incoming->sageResponsive;
+                $clean = class_exists('Sage_Responsive_Engine') ? Sage_Responsive_Engine::sanitize($responsive) : false;
+                $canonical = static function ($value) use (&$canonical) {
+                    if (is_object($value)) $value = get_object_vars($value);
+                    if (is_array($value)) {
+                        if (!array_is_list($value)) ksort($value);
+                        foreach ($value as $key => $entry) $value[$key] = $canonical($entry);
+                    }
+                    return $value;
+                };
+                if ($clean === false || wp_json_encode($canonical($responsive)) !== wp_json_encode($canonical($clean))) {
+                    return new WP_Error('layout_invalid', 'Configuração responsiva inválida.');
+                }
+            }
+            $strip = static function ($item) {
+                if (is_array($item)) unset($item['sageResponsive']);
+                elseif ($item instanceof stdClass) { $item = clone $item; unset($item->sageResponsive); }
+                return $item;
+            };
+            return call_user_func($this->savers[$id], $strip($incoming), $strip($original));
+        }
         catch (\Throwable $error) { return new WP_Error('layout_invalid', 'Não foi possível validar os dados Pro.'); }
     }
 
@@ -549,7 +577,7 @@ final class Sage_Builder_Extension_Registry {
     private static function contact_contract() {
         return ['id'=>'sage-pro/contact','widget_type'=>'contact','api_version'=>1,'schema_version'=>1,
             'provider'=>'sage-page-builder-pro','editor_script'=>'sage-pro-contact-extension',
-            'fields'=>['title'=>'string','description'=>'string','buttonText'=>'string','accent'=>'string']];
+            'fields'=>['title'=>'string','description'=>'string','buttonText'=>'string','accent'=>'string','advanced'=>'object']];
     }
     private static function hotspot_contract() {
         return ['id'=>'sage-pro/hotspot','widget_type'=>'hotspot','api_version'=>1,'schema_version'=>1,

@@ -1,0 +1,51 @@
+PROJETO SAGE — BLOCOS 01 E 02 — 04/12/2026
+
+ENTREGA
+Free 0.5.0.104-local-global-styles, experimental, para instalação em laboratório.
+Pro 0.2.48.7 preservado: o ZIP entregue é uma cópia byte a byte do checkpoint original.
+Continuação do código existente: checkpoint 0.5.0.101, complementos 0.5.0.102 e início de estilos globais 0.5.0.103 encontrados na pasta anterior. Nenhuma reconstrução da base.
+
+BLOCO 01 — CONTAINERS
+1. Grid/Flex por célula: controles individuais e esquema validado.
+2. Responsividade hierárquica: desktop, tablet e mobile; fontes dos descendentes isoladas.
+3–5. Edição, manipulação individual e reorganização: caminhos recursivos, edição pelos controles existentes, duplicação, movimentação, elevação ao nível principal e criação por célula.
+6. Pro: navegação e edição pelos contratos existentes; 85 contratos testados em profundidade, com preservação do conteúdo.
+7–8. Compatibilidade e histórico: comparação do HTML legado com a base, envelope de caminhos, origem das cópias e histórico preservados.
+9. Renderização: infraestrutura recursiva existente aproveitada; limites de profundidade, tamanho e ciclos preservados. Não foi realizado benchmark de desempenho em páginas reais extensas.
+10. Acessibilidade: estrutura baseada em details/summary nativos, grupos nomeados, botões de ordenação e teclas de setas/Home/End. O estado recolhido sobrevive ao redesenho. Testado em Chrome; sem auditoria com leitor de tela.
+
+BLOCO 02 — ESTILOS GLOBAIS
+11–14. Gerenciador central, paleta, tokens de cor reutilizáveis e tipografia base.
+15–23. Regras para H1–H6, textos/parágrafos, links e botões.
+24–28. Bordas, raios, sombras, gradientes, espaçamentos e variáveis CSS com prefixo --sage-.
+29–31. Tipografia fluida por clamp(), herança e preservação das substituições locais existentes.
+32–34. Regras globais para imagens, containers e controles de formulário.
+35–37. Paletas Azul/Floresta/Violeta, tipografia Moderna/Editorial/Fluida e presets de sombras.
+38–39. Importação/exportação JSON, validação no servidor e prévia antes de salvar.
+40. Restauração de padrões e de até dez versões anteriores, com prévia, descarte e salvamento explícito.
+
+COMO USAR
+No editor, abrir Estilos globais na barra lateral. Ativar, ajustar tokens/regras e salvar para aplicar ao site. Alterações ficam na prévia até o salvamento. Campo vazio herda; @nome referencia um token da categoria correspondente. Os estilos se aplicam ao conteúdo Sage.
+Gradientes aceitam linear-gradient(135deg, #2563eb, #7c3aed), com duas cores hexadecimais e ângulo de 0 a 360. Fontes e sombras possuem listas permitidas. Nenhum CSS arbitrário é importado.
+Restaurar padrões desativa os estilos globais na prévia; salvar confirma a restauração. Selecionar uma versão no histórico também exige salvar para aplicar.
+Estilos ficam em opção própria do site; o histórico das páginas permanece separado. Conflitos entre sessões são rejeitados por revisão e atualização condicional.
+
+VALIDAÇÃO DESTA ENTREGA
+177 verificações PHP de células e contratos Pro aninhados.
+27 verificações Chrome de containers, três dispositivos, edição, salvamento/reabertura e navegação por teclado.
+34 verificações PHP de estilos, todos os alvos, validação, migração do esquema anterior, gradientes, persistência, conflito e histórico.
+24 verificações Chrome de estilos: correspondência editor/público, precedência local, prévia, salvamento, reabertura, importação/exportação, presets, gradientes, restauração e proteção de acesso.
+9 verificações JS de caminhos/movimentação e 8 verificações PHP do projetor.
+HTML legado de referência idêntico à base 0.5.0.100.
+Sintaxe PHP/JS e igualdade do espelho source/editor.js verificadas.
+As 34 verificações históricas do checkpoint 0.5.0.101 foram preservadas como evidência anterior; não são contadas como nova execução completa.
+
+LIMITES DA HOMOLOGAÇÃO
+Os testes usaram WordPress/MySQL descartáveis e Chrome real, sem instalação no site oficial. Não houve validação de cada interface de widget Pro com licença real, nem regressão nas páginas reais do usuário. A verificação de contratos Pro não substitui essa homologação. Não houve certificação de acessibilidade ou medição formal de desempenho.
+Licenciamento, pagamentos e sistema comercial não foram alterados. Esta entrega não foi publicada nem promovida a estável.
+
+ARQUIVOS E RETOMADA
+Instalar o ZIP Free em laboratório com backup do banco e dos plugins. O Pro entregue é o mesmo do checkpoint.
+checkpoint-codigo-testes.zip contém código final, testes, resultados, scripts e comparação com 0.5.0.102; não inclui binários nem WordPress.
+Testes: python -X utf8 work/validate.py; python -X utf8 work/continuous/lab/run03.py. O harness referencia os binários locais e o WordPress da pasta anterior; ajustar os caminhos em outra máquina.
+Rollback: restaurar conjuntamente o banco e os plugins do mesmo backup. O ZIP Free 0.5.0.102 anterior acompanha a entrega para retorno do código; ele não reverte sozinho os estilos armazenados. Para remover a aplicação visual, desativar os estilos globais e salvar antes do rollback. Layouts profundos exigem código compatível.

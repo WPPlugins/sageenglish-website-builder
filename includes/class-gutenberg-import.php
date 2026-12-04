@@ -120,7 +120,7 @@ final class Sage_Gutenberg_Import {
     private static function fail($error): void {
         $data=$error->get_error_data();$status=is_array($data)&&isset($data['status'])?(int)$data['status']:400;
         $message=$error->get_error_message();if(is_array($data)&&!empty($data['draft_id']))$message.=' Cópia de revisão #'.(int)$data['draft_id'].'.';
-        wp_die(esc_html($message),'Importar do Gutenberg',['response'=>(int)$status,'back_link'=>true]);
+        wp_die(esc_html($message),'Importar do Gutenberg',['response'=>$status,'back_link'=>true]);
     }
     public static function handle_import(): void {
         $id=self::posted_id('source_id');$hash=is_string($_POST['source_hash']??null)?wp_unslash($_POST['source_hash']):'';$token=is_string($_POST['request_token']??null)?$_POST['request_token']:'';
@@ -150,7 +150,6 @@ final class Sage_Gutenberg_Import {
             else {
                 echo '<h2>Prévia da conversão</h2><p>Confira a ordem, os links, a acessibilidade e os estilos. Recursos de tema e blocos dinâmicos podem não ser portáveis.</p>';
                 foreach($preview['warnings'] as $warning)echo '<p role="alert">Aviso: '.esc_html($warning).'</p>';
-                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- preview_gutenberg_layout validates the Free schema and renders escaped widget output; preserve its generated HTML.
                 $builder=self::builder();echo '<div class="sage-import-preview" style="border:1px solid #ccd0d4;padding:20px;max-width:1000px">'.$builder->preview_gutenberg_layout($preview['items']).'</div>';
                 if($preview['items']) {
                     $token=bin2hex(random_bytes(32));echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';wp_nonce_field('sage_gb_import_'.$id.'_'.$preview['hash'].'_'.$token);

@@ -11,14 +11,17 @@ final class Sage_Builder_Mixed_Layout_Projector {
 
     private static function entries(array $layout): array {
         $result = [];
-        foreach ($layout as $i => $item) {
-            $result[json_encode([$i])] = $item;
-            if (in_array($item->type ?? null, ['columns','grid'], true)) {
-                foreach ($item->columns ?? [] as $cell => $children) {
-                    foreach ($children as $j => $child) $result[json_encode([$i,$cell,$j])] = $child;
+        $walk = function ($items, $prefix, $depth) use (&$walk, &$result) {
+            if ($depth > 8 || !is_array($items)) return;
+            foreach ($items as $i => $item) {
+                $path = array_merge($prefix, [$i]);
+                $result[json_encode($path)] = $item;
+                if (in_array($item->type ?? null, ['columns','grid'], true) && is_array($item->columns ?? null)) {
+                    foreach ($item->columns as $cell => $children) $walk($children, array_merge($path, [$cell]), $depth+1);
                 }
             }
-        }
+        };
+        $walk($layout, [], 0);
         return $result;
     }
 
@@ -55,12 +58,12 @@ final class Sage_Builder_Mixed_Layout_Projector {
         $sources = [];
         foreach ($envelope->entries as $entry) {
             if (!$entry instanceof stdClass || array_keys(get_object_vars($entry)) !== ['path','source']
-                || !is_array($entry->path) || !in_array(count($entry->path), [1,3], true)) return false;
+                || !is_array($entry->path) || (count($entry->path) < 1 || count($entry->path) > 17 || count($entry->path) % 2 !== 1)) return false;
             foreach ($entry->path as $part) if (!is_int($part) || $part < 0) return false;
             $key = json_encode($entry->path);
             if (!isset($new[$key]) || array_key_exists($key, $sources)) return false;
             if ($entry->source !== null) {
-                if (!is_array($entry->source) || !in_array(count($entry->source), [1,3], true)) return false;
+                if (!is_array($entry->source) || (count($entry->source) < 1 || count($entry->source) > 17 || count($entry->source) % 2 !== 1)) return false;
                 foreach ($entry->source as $part) if (!is_int($part) || $part < 0) return false;
                 if (!isset($old[json_encode($entry->source)])) return false;
             }
@@ -86,11 +89,11 @@ final class Sage_Builder_Mixed_Layout_Projector {
             if (!$free) return self::pro($item, $previous, $registry) ? $item : false;
             $array = json_decode(wp_json_encode($item), true);
             if ($container) {
-                if (count($path) !== 1 || !is_array($item->columns ?? null)
+                if (count($path) >= 17 || !is_array($item->columns ?? null)
                     || count($item->columns) < 1 || count($item->columns) > ($item->type === 'grid' ? 12 : 6)) return false;
                 $array['columns'] = array_fill(0, count($item->columns), []);
             }
-            $clean = $clean_free($array, count($path) === 3);
+            $clean = $clean_free($array, intdiv(count($path)-1, 2));
             if (!is_array($clean)) return false;
             if ($item->type === 'divider' && $previous !== null) {
                 foreach (['id','widgetId','widget_id','blockId','clientId','uuid'] as $identity) {
@@ -105,7 +108,7 @@ final class Sage_Builder_Mixed_Layout_Projector {
                     if (!is_array($children) || count($children) > 25) return false;
                     $next = [];
                     foreach ($children as $j => $child) {
-                        $validated = $visit($child, [$path[0],$cell,$j]);
+                        $validated = $visit($child, array_merge($path, [$cell,$j]));
                         if ($validated === false) return false;
                         $next[] = $validated;
                     }

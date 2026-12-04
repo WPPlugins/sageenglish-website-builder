@@ -1400,3 +1400,12 @@ a.sage-social-icon:hover,a.sage-social-icon:focus-visible{background:var(--sage-
   flex:0 1 calc((100% - var(--sage-columns-gap,20px) * (var(--sage-container-columns,2) - 1)) * var(--sage-column-share,.5))!important;
  }
 }
+
+/* Shared responsive engine: dormant for layouts without optional metadata. */
+.sage-r{box-sizing:border-box;min-width:0;max-width:100%}
+.sage-r-body{min-width:0;max-width:100%}
+.sage-r-body>img,.sage-r-body>figure img,.sage-r-body>video{max-width:100%;height:auto}
+.sage-builder-page:has(>.sage-r){display:flex;flex-direction:column}
+.sage-builder-column:has(>.sage-r),.sage-builder-column-content:has(>.sage-r){display:flex;flex-direction:column}
+
+.sage-builder-column-main:has(>.sage-r){display:flex!important;flex-direction:column}

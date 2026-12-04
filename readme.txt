@@ -4,7 +4,7 @@ Tags: page builder, blocks, editor
 Requires at least: 7.1.4
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 0.5.0.87
+Stable tag: 0.5.0.108
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,16 +19,7 @@ Sage Page Builder Free is a visual page builder for WordPress with 37 free widge
 * Layout: Columns, Grid, Divider, Spacer.
 * Design: Icon Box, Icon List, Social Icons, Star Rating.
 * Interactive: Sidebar Drawer, Image Comparison.
-* Code: Custom HTML and Shortcode.
 * Site elements: Simple Table, Breadcrumbs, Site Logo.
-
-= Custom HTML =
-Write HTML and CSS in dedicated code fields and preview the result in the editor. Build script-free interactive content with input, label, forms, details and summary, plus CSS selectors such as :checked and :has(). Rendering is isolated in a sandboxed iframe, so widget CSS does not affect the surrounding page.
-
-Saving complete HTML and CSS requires the WordPress unfiltered_html capability. WordPress KSES filtering applies to other users. JavaScript is not executed. The iframe height is configurable; browser support determines the availability of modern CSS selectors. Form submissions require an appropriate action endpoint supplied by the site owner.
-
-= Shortcode =
-Insert a shortcode registered by an active plugin into a dedicated field. The published page uses the native WordPress do_shortcode() processor. An editor preview is available on request and requires permission to edit the page. Previews are isolated; shortcodes that need JavaScript, external styles or a complete page context should also be checked on the published page.
 
 = Key Features =
 * Visual editing for WordPress pages.
@@ -60,33 +51,22 @@ Sage Page Builder Free includes 37 widgets for content, media, layout, design an
 = Do I need the Pro add-on to use the Free edition? =
 No. The 37 Free widgets can be used without the Pro add-on. Pro-only widgets require the separate extension.
 
-= Are Custom HTML and Shortcode included for free? =
-Yes. Both are included in the 37-widget Free catalog and can be saved, edited and duplicated without the Pro add-on.
-
-= Can I run JavaScript or PHP in Custom HTML? =
-No. The widget is intended for HTML and CSS. The sandbox prevents JavaScript execution, and entered PHP is never evaluated. Complete HTML/CSS authoring requires the unfiltered_html capability, including any restrictions imposed by WordPress multisite.
-
-= Can I create interactive exercises with HTML and CSS? =
-Yes. Radio buttons, checkboxes, labels, details and summary can be combined with :checked and :has() for script-free interactions. Modern selector support depends on the visitor's browser.
-
-= Will shortcodes from other plugins work? =
-Shortcodes registered by active plugins are processed through WordPress. Their output and behavior remain the responsibility of those plugins. Editor previews may not reproduce scripts, external styles or all page-specific context.
-
 = Are saved page layouts preserved when upgrading? =
 Existing storage formats are retained and previously saved layouts are preserved where supported. Back up your site and verify your layouts after updating.
 
 == Changelog ==
+
+= 0.5.0.108 =
+* Consolidated release of the laboratory-approved responsive editor, global styles and component integration.
+* Existing stored layouts and settings retained.
+
 
 = 0.5.0.87 =
 * Added Custom HTML and Shortcode to the Free catalog (37 widgets).
 * Sandboxed HTML/CSS preview and rendering; capability-based HTML filtering.
 * Native WordPress shortcode rendering and authorized editor preview.
 
-
-
 = 0.5.0.79 =
-* Align text domain and distribution folder with the existing WordPress.org plugin slug.
-* Address Plugin Check findings for translation, form input handling and release metadata.
 * Fix single-value layout metadata reads in WordPress.
 * Preserve existing layout storage and Free/Pro compatibility hooks.
 * Tested in an isolated local WordPress 7.1.4 clone with Free and Pro; broader compatibility requires validation.
@@ -198,8 +178,3 @@ Existing storage formats are retained and previously saved layouts are preserved
 
 == Source code ==
 PHP sources: sage-page-builder.php. JavaScript sources: assets/*.js; editable reference copies: source/editor.js and source/i18n.js. CSS sources: assets/*.css. No compilation or bundling step is required. See source/README.txt for source maintenance details.
-
-== Upgrade Notice ==
-
-= 0.5.0.87 =
-Adds Custom HTML and Shortcode to the 37-widget Free catalog. Existing layout storage and Pro integration hooks are retained. Back up your site and verify existing layouts after updating.

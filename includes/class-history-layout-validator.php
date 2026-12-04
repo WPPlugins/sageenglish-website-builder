@@ -37,6 +37,8 @@ final class Sage_Builder_History_Layout_Validator {
         if (!array_key_exists('price', $incoming) && !array_key_exists('pricingPrice', $incoming)) return false;
         foreach ($incoming as $key => $value) {
             if ($key === 'type') continue;
+            // The shared registry validates presentation separately from pricing content.
+            if ($key === 'sageResponsive') continue;
             if (!in_array($key, $allowed, true)) return false;
             $base[$key] = in_array($key, ['highlight','pricingFeatured'], true) ? false : '';
         }
@@ -65,7 +67,7 @@ final class Sage_Builder_History_Layout_Validator {
             $summary['total']++; $summary[$free ? 'free' : 'pro']++;
             if ($summary['total'] > 4650) return new WP_Error('history_invalid', 'O histórico excede o limite de 4650 blocos incluindo os aninhados.');
             $summary['types'][$type] = ($summary['types'][$type] ?? 0) + 1;
-            if ($container && ($nested || !is_array($item->columns ?? null) || count($item->columns) < 1
+            if ($container && ((int)$nested >= 8 || !is_array($item->columns ?? null) || count($item->columns) < 1
                 || count($item->columns) > ($type === 'grid' ? 12 : 6)))
                 return new WP_Error('history_invalid', 'Contêiner incompatível em '.$path.'.');
             if ($free) {
@@ -81,7 +83,7 @@ final class Sage_Builder_History_Layout_Validator {
             if ($container) foreach ($item->columns as $cell => $children) {
                 if (!is_array($children) || count($children) > 25) return new WP_Error('history_invalid', 'Célula incompatível em '.$path.'. Limite: 25 blocos por célula.');
                 foreach ($children as $i => $child) {
-                    $valid = $visit($child, true, $path.'.'.($cell + 1).'.'.($i + 1));
+                    $valid = $visit($child, (int)$nested+1, $path.'.'.($cell + 1).'.'.($i + 1));
                     if (is_wp_error($valid)) return $valid;
                 }
             }

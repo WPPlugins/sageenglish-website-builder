@@ -1,0 +1,42 @@
+CHECKPOINT — 04/12/2026
+Free: 0.5.0.101-local-containers (experimental). Pro: 0.2.48.7, código preservado.
+Base Free fornecida: 0.5.0.100-local-containers.
+
+IMPLEMENTADO NESTE CHECKPOINT
+- Caminhos hierárquicos recursivos no editor, envelope de salvamento e histórico.
+- Containers aninhados com profundidade limitada (8 containers por ramo).
+- Navegador visual com recolhimento/expansão, duplicação recursiva, criação de containers em células, edição Free, movimentação por arraste e botões de ordenação.
+- Proteção contra ciclos, profundidade excessiva e excesso de elementos por célula.
+- Edição de texto aninhado integrada aos controles existentes.
+- Proveniência das cópias preservada; validadores e autorização Pro mantidos.
+
+TESTES APROVADOS
+- 9 verificações JS isoladas de caminhos, movimentos, ciclos e limites.
+- 8 verificações isoladas do projetor PHP, inclusive rejeição de provedor Pro ausente.
+- 8 verificações WordPress/MySQL isolado: validação, limpeza, HTML público, salvamento atômico, reabertura, histórico e profundidade.
+- 9 verificações Chrome real: árvore, duplicação, serialização, arraste entre níveis, edição aninhada, formulário, reabertura, página pública e ausência de exceções JS.
+- Sintaxe dos 19 arquivos PHP e editor.js; espelho source/editor.js idêntico.
+- Ambiente descartável utiliza binários locais PHP/MySQL; não houve instalação no LocalWP nem alteração do site oficial.
+- Há avisos de inicialização do tema no harness WordPress isolado; não classificados como erros do plugin.
+
+ESTADO E PENDÊNCIAS
+Missão 02: avanço parcial comprovado; não homologada integralmente. Não há base suficiente para atribuir percentual final confiável.
+Faltam: matriz Grid/Flex por célula, responsividade em todos os níveis, layouts antigos representativos, snapshots completos, conteúdo Pro aninhado e revisão de acessibilidade/performance.
+Os controles adicionais do navegador (criação de container, botões de ordenação e expansão) foram implementados, mas nem todos receberam teste funcional individual.
+A seleção aninhada Free usa os controles existentes; validar todos os tipos e comandos de conteúdo, não apenas texto.
+Missões 03–09 e lote complementar: não declarados concluídos; seguir após os requisitos estruturais pendentes.
+Licenciamento, pagamentos e sistema comercial não foram alterados. Pro não recebeu novas funções neste lote.
+Não publicar este checkpoint como versão estável; aprovação e homologação pendentes.
+
+RETOMADA EXATA
+1. Abrir o candidato em work/continuous/candidate/sageenglish-website-builder.
+2. Aproveitar os resultados JSON entregues; não repetir testes aprovados sem impacto técnico.
+3. Completar matriz de containers/Grid/Flex, responsividade e integração Pro, mantendo autorização legítima.
+4. Corrigir somente falhas comprovadas, homologar Missão 02 e só então iniciar estilos globais.
+5. Testes: powershell -File work/continuous/verify.ps1; python -X utf8 work/continuous/lab/run.py.
+O pacote de retomada contém fonte candidata, base Free original, testes, scripts e resultados; binários PHP/MySQL/WordPress não estão incluídos.
+
+ROLLBACK
+Antes de testar em outro ambiente, salvar banco e pasta do plugin. Para desfazer código, reinstalar a base 0.5.0.100 original.
+Se layouts aninhados forem gravados, restaurar também o backup do banco anterior: o código antigo não suporta editar estruturas profundas com segurança.
+Não usar o checkpoint diretamente em produção.

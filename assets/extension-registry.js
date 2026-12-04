@@ -32,7 +32,7 @@
     fields: Object.freeze({ schemaVersion: 'integer', heading: 'string', items: 'array', columns: 'object', style: 'object', lightbox: 'boolean' })
   });
   const countdown = Object.freeze({ ...accordion,id:'sage-pro/countdown',widget_type:'countdown',editor_script:'sage-pro-countdown-extension',fields:Object.freeze({title:'string',deadline:'string',completedText:'string',accent:'string'}) });
-  const contact = Object.freeze({ ...accordion,id:'sage-pro/contact',widget_type:'contact',editor_script:'sage-pro-contact-extension',fields:Object.freeze({title:'string',description:'string',buttonText:'string',accent:'string'}) });
+  const contact = Object.freeze({ ...accordion,id:'sage-pro/contact',widget_type:'contact',editor_script:'sage-pro-contact-extension',fields:Object.freeze({title:'string',description:'string',buttonText:'string',accent:'string',advanced:'object'}) });
   const hotspot = Object.freeze({ ...accordion,id:'sage-pro/hotspot',widget_type:'hotspot',editor_script:'sage-pro-hotspot-extension',fields:Object.freeze({imageUrl:'string',imageAlt:'string',points:'array',accent:'string'}) });
   const carousel = Object.freeze({ ...accordion, id:'sage-pro/carousel',widget_type:'carousel',editor_script:'sage-pro-carousel-extension',fields:Object.freeze({slides:'array',autoplay:'boolean',interval:'integer',accent:'string'}) });
   const flipbox = Object.freeze({ ...accordion, id:'sage-pro/flipbox', widget_type:'flipbox', editor_script:'sage-pro-flipbox-extension', fields:Object.freeze({frontTitle:'string',frontText:'string',backTitle:'string',backText:'string',accent:'string'}) });
@@ -127,6 +127,7 @@
     for (const key of ['api_version', 'schema_version', 'provider', 'editor_script']) {
       if (definition[key] !== expected[key]) return fail('incompatible_extension');
     }
+    if(definition.id==='sage-pro/contact'&&plain(definition.fields)&&!Object.hasOwn(definition.fields,'advanced'))definition={...definition,fields:{...definition.fields,advanced:'object'}};
     if (!plain(definition.fields) || Object.keys(definition.fields).length !== Object.keys(fields).length) return fail('incompatible_extension');
     for (const key of Object.keys(fields)) {
       if (!Object.prototype.hasOwnProperty.call(definition.fields, key) || definition.fields[key] !== fields[key]) return fail('incompatible_extension');
@@ -146,7 +147,14 @@
     if (isStructured) methods.push('valid');
     if (!plain(adapter) || JSON.stringify(Object.keys(adapter).sort()) !== JSON.stringify(['label', ...methods].sort())) return fail('invalid_editor');
     if (adapter.label !== labels.get(id) || methods.some(key => typeof adapter[key] !== 'function')) return fail('invalid_editor');
-    editors.set(id, Object.freeze(isStructured ? { ...adapter } : { ...adapter, legacyFields, limits }));
+    const wrapped = { ...adapter };
+    for (const method of methods) {
+      wrapped[method] = (item, ...args) => {
+        if (method === 'valid' && item?.sageResponsive !== undefined && global.SageResponsive?.sanitize(item.sageResponsive) === false) return false;
+        return adapter[method](global.SageResponsive ? global.SageResponsive.strip(item) : item, ...args);
+      };
+    }
+    editors.set(id, Object.freeze(isStructured ? wrapped : { ...wrapped, legacyFields, limits }));
     return Object.freeze({ ok: true });
   }
   const api = Object.freeze({
