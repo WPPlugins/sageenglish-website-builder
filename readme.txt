@@ -4,7 +4,7 @@ Tags: page builder, blocks, editor
 Requires at least: 7.1.4
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 0.5.0.108
+Stable tag: 0.5.0.110
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -55,6 +55,16 @@ No. The 37 Free widgets can be used without the Pro add-on. Pro-only widgets req
 Existing storage formats are retained and previously saved layouts are preserved where supported. Back up your site and verify your layouts after updating.
 
 == Changelog ==
+
+= 0.5.0.110 =
+* Harden typed request handling for Gutenberg import and restore forms.
+* Restrict diagnostic error markup and document validated rendering boundaries.
+* Preserve global styles, existing layouts and Free/Pro compatibility.
+
+= 0.5.0.109 =
+* Apply opt-in global styles to public page wrappers and load base CSS before global rules.
+* Keep the saved global color palette visible when reopening or rebuilding the editor.
+* Identify custom colors and warn before leaving with unsaved global styles.
 
 = 0.5.0.108 =
 * Consolidated release of the laboratory-approved responsive editor, global styles and component integration.

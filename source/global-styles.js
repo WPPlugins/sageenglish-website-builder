@@ -13,14 +13,18 @@
     if(!response.ok||!result.success)throw new Error(result.data?.message||'Não foi possível validar os estilos.');return result.data;
   }
   const tokenCategory=key=>key==='backgroundImage'?'gradients':['color','backgroundColor','borderColor'].includes(key)?'colors':key==='borderRadius'?'radii':key==='boxShadow'?'shadows':'spacing';
+  const palettes={blue:['#2563eb','#7c3aed'],forest:['#15803d','#0f766e'],violet:['#7c3aed','#db2777']};
+  const selectedPalette=()=>Object.keys(palettes).find(key=>palettes[key].every((value,i)=>value===String(draft.colors[['primary','secondary'][i]]||'').toLowerCase()))||'';
+  const hasChanges=()=>JSON.stringify(draft)!==JSON.stringify(copy(config.data));
+  global.addEventListener('beforeunload',event=>{if(hasChanges()){event.preventDefault();event.returnValue='';}});
   const clearHighlights=()=>document.querySelectorAll('[data-sage-global-use]').forEach(node=>node.removeAttribute('data-sage-global-use'));
   function manager(){
     const shell=el('details');shell.className='sage-global-manager';shell.appendChild(el('summary','Estilos globais'));
     if(!config.canManage){shell.appendChild(el('p','A edição dos estilos globais exige permissão de administrador.'));return shell;}
     const lock=value=>shell.querySelectorAll('button,input,select').forEach(node=>node.disabled=value);
-    const status=el('p');status.setAttribute('role','status');shell.appendChild(status);
+    const status=el('p',hasChanges()?'Alterações não salvas. Use Salvar estilos globais para aplicar ao site.':'Estilos globais carregados do site.');status.setAttribute('role','status');shell.appendChild(status);
     const content=el('div');shell.appendChild(content);
-    const refresh=()=>{clearTimeout(timer);const ticket=++sequence;timer=setTimeout(async()=>{try{const result=await request('sage_global_styles_preview');if(ticket!==sequence)return;style.textContent=result.css;status.textContent='Prévia local atualizada. Salve para aplicar ao site.';}catch(error){if(ticket===sequence)status.textContent=error.message;}},250);};
+    const refresh=()=>{status.textContent='Alterações não salvas. Use Salvar estilos globais para aplicar ao site.';clearTimeout(timer);const ticket=++sequence;timer=setTimeout(async()=>{try{const result=await request('sage_global_styles_preview');if(ticket!==sequence)return;style.textContent=result.css;status.textContent='Prévia local atualizada. Salve para aplicar ao site.';}catch(error){if(ticket===sequence)status.textContent=error.message;}},250);};
     const rebuild=()=>{
       const open=new Set([...content.querySelectorAll('details[open]')].map(node=>node.dataset.sageGlobalSection));
       const active=document.activeElement,focusSection=content.contains(active)?active.closest('details[data-sage-global-section]')?.dataset.sageGlobalSection:null;
@@ -49,14 +53,15 @@
       const label=el('label','Ativar estilos globais');label.prepend(enabled);enabled.addEventListener('change',()=>{draft.enabled=enabled.checked;if(!draft.enabled)clearHighlights();refresh()});content.appendChild(label);
       const palette=el('select');palette.setAttribute('aria-label','Paleta predefinida');
       for(const [key,name] of [['','Escolher paleta'],['blue','Azul'],['forest','Floresta'],['violet','Violeta']]){const option=el('option',name);option.value=key;palette.appendChild(option)}
-      palette.addEventListener('change',()=>{const colors={blue:['#2563eb','#7c3aed'],forest:['#15803d','#0f766e'],violet:['#7c3aed','#db2777']}[palette.value];if(colors){draft.colors.primary=colors[0];draft.colors.secondary=colors[1];rebuild();refresh()}});content.appendChild(palette);
+      palette.value=selectedPalette();
+      palette.addEventListener('change',()=>{const colors=palettes[palette.value];if(colors){draft.colors.primary=colors[0];draft.colors.secondary=colors[1];rebuild();refresh()}});content.appendChild(palette);
       for(const [category,title] of [['colors','Paleta de cores'],['spacing','Espaçamentos'],['radii','Bordas — raios'],['shadows','Sombras'],['gradients','Gradientes']]){
         const section=el('details');section.dataset.sageGlobalSection='tokens/'+category;section.appendChild(el('summary',title));
         for(const [name,value] of Object.entries(draft[category])){
           const row=el('label',name+' ');const field=el(category==='shadows'?'select':'input');
           if(category==='shadows')for(const v of config.shadows){const option=el('option',v);option.value=v;field.appendChild(option)}
           field.value=value;field.setAttribute('data-sage-global-token',category+'/'+name);
-          field.addEventListener('change',()=>{draft[category][name]=field.value;refresh()});row.appendChild(field);
+          field.addEventListener('change',()=>{draft[category][name]=field.value;if(category==='colors')palette.value=selectedPalette();refresh()});row.appendChild(field);
           if(category==='colors'){const group=el('input');group.value=draft.colorCategories[name]||'';group.placeholder='sem categoria';group.setAttribute('aria-label','Categoria da cor '+name);group.addEventListener('change',()=>{const value=group.value.trim();if(value&&!/^[a-z][a-z0-9-]{0,39}$/.test(value)){status.textContent='Categoria: letras minúsculas, números e hífen.';return;}if(value)draft.colorCategories[name]=value;else delete draft.colorCategories[name];refresh()});row.append(group);}
           row.appendChild(button('Remover',()=>{if(Object.values(draft.styles).some(rules=>Object.entries(rules).some(([key,value])=>tokenCategory(key)===category&&value==='@'+name))){status.textContent='Remova as referências @'+name+' antes de excluir o token.';return;}delete draft[category][name];if(category==='colors')delete draft.colorCategories[name];rebuild();refresh()}));
           row.appendChild(button('Renomear',()=>{

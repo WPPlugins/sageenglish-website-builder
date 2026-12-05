@@ -72,7 +72,7 @@ final class Sage_Global_Styles {
         }
         return ['data'=>self::defaults(),'revision'=>'','history'=>[]];
     }
-    public static function css($data,string $scope=':is(.sage-builder-content,.sage-canvas)'): string {
+    public static function css($data,string $scope=':is(.sage-builder-page,.sage-builder-content,.sage-canvas)'): string {
         $data=self::sanitize($data);if ($data===false||!$data['enabled'])return '';$vars=[];$css='';
         foreach (['colors'=>'color','spacing'=>'space','radii'=>'radius','shadows'=>'shadow','gradients'=>'gradient'] as $category=>$prefix) foreach ($data[$category] as $name=>$value)$vars[]='--sage-'.$prefix.'-'.$name.':'.$value;
         $css.=$scope.'{'.implode(';',$vars).'}';
@@ -104,6 +104,7 @@ final class Sage_Global_Styles {
         if($old===null){if(!add_option(self::OPTION,$next,'',false))return new WP_Error('styles_conflict','Alteração simultânea.');}
         else {
             global $wpdb;
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Prepared atomic compare-and-swap; option caches are invalidated immediately below.
             $updated=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value=%s",maybe_serialize($next),self::OPTION,maybe_serialize($old)));
             if($updated!==1)return new WP_Error('styles_conflict','Alteração simultânea.');
             wp_cache_delete(self::OPTION,'options');wp_cache_delete('alloptions','options');
@@ -113,8 +114,9 @@ final class Sage_Global_Styles {
     public static function ajax_save(): void {
         if(!current_user_can('manage_options'))wp_send_json_error(['message'=>'Permissão insuficiente.'],403);
         check_ajax_referer('sage_global_styles','nonce');
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw JSON is bounded, decoded and strictly validated by sanitize() before use.
         $raw=isset($_POST['data'])&&is_string($_POST['data'])?wp_unslash($_POST['data']):'';
-        $expected=isset($_POST['revision'])&&is_string($_POST['revision'])?wp_unslash($_POST['revision']):'';
+        $expected=isset($_POST['revision'])&&is_string($_POST['revision'])?sanitize_text_field(wp_unslash($_POST['revision'])):'';
         if(strlen($raw)>65536||strlen($expected)>64)wp_send_json_error(['message'=>'Dados excessivos.'],400);
         $result=self::save(json_decode($raw),$expected);
         if(is_wp_error($result))wp_send_json_error(['message'=>$result->get_error_message()],409);
@@ -123,6 +125,7 @@ final class Sage_Global_Styles {
     public static function ajax_preview(): void {
         if(!current_user_can('manage_options'))wp_send_json_error(['message'=>'Permissão insuficiente.'],403);
         check_ajax_referer('sage_global_styles','nonce');
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw JSON is bounded, decoded and strictly validated by sanitize() before use.
         $raw=isset($_POST['data'])&&is_string($_POST['data'])?wp_unslash($_POST['data']):'';
         $clean=strlen($raw)<=65536?self::sanitize(json_decode($raw)):false;
         if($clean===false)wp_send_json_error(['message'=>'Estilos inválidos. Confira unidades, tokens e valores.'],400);
@@ -130,7 +133,11 @@ final class Sage_Global_Styles {
     }
     public static function enqueue(): void {
         $css=self::css(self::record()['data']);if($css==='')return;
-        wp_register_style('sage-global-styles',false,[], '1');wp_enqueue_style('sage-global-styles');wp_add_inline_style('sage-global-styles',$css);
+        // Public layouts use sage-builder-page, including legacy and shortcode pages.
+        // Keep base defaults before the opt-in global rules even on late renders.
+        $base=dirname(__DIR__).'/assets/front.css';
+        wp_register_style('sage-builder-front',plugins_url('assets/front.css',dirname(__DIR__).'/sage-page-builder.php'),[],filemtime($base));
+        wp_register_style('sage-global-styles',false,['sage-builder-front'], '1');wp_enqueue_style('sage-global-styles');wp_add_inline_style('sage-global-styles',$css);
     }
 }
 add_action('wp_ajax_sage_global_styles_save',[Sage_Global_Styles::class,'ajax_save']);

@@ -116,33 +116,39 @@ final class Sage_Gutenberg_Import {
         add_post_meta($new,'_sage_gutenberg_recovered_from',$id,true);
         update_option($reservation,wp_json_encode(['state'=>'complete','target'=>$new,'created'=>time()]),false);return $new;
     }
-    private static function posted_id(string $key): int {$v=$_POST[$key]??null;return is_string($v)&&preg_match('/^[1-9][0-9]{0,9}$/D',$v)?(int)$v:0;}
+    /** filter_input reads the original request before WordPress adds magic quotes. */
+    private static function posted_text(string $key): string {
+        $value=filter_input(INPUT_POST,$key,FILTER_UNSAFE_RAW);
+        return is_string($value)&&strlen($value)<=128?sanitize_text_field($value):'';
+    }
+    private static function posted_id(string $key): int {$v=self::posted_text($key);return preg_match('/^[1-9][0-9]{0,9}$/D',$v)?(int)$v:0;}
+
     private static function fail($error): void {
         $data=$error->get_error_data();$status=is_array($data)&&isset($data['status'])?(int)$data['status']:400;
         $message=$error->get_error_message();if(is_array($data)&&!empty($data['draft_id']))$message.=' Cópia de revisão #'.(int)$data['draft_id'].'.';
-        wp_die(esc_html($message),'Importar do Gutenberg',['response'=>$status,'back_link'=>true]);
+        wp_die(esc_html($message),'Importar do Gutenberg',['response'=>(int)$status,'back_link'=>true]);
     }
     public static function handle_import(): void {
-        $id=self::posted_id('source_id');$hash=is_string($_POST['source_hash']??null)?wp_unslash($_POST['source_hash']):'';$token=is_string($_POST['request_token']??null)?$_POST['request_token']:'';
+        $id=self::posted_id('source_id');$hash=self::posted_text('source_hash');$token=self::posted_text('request_token');
         check_admin_referer('sage_gb_import_'.$id.'_'.$hash.'_'.$token);
-        $result=self::import($id,$hash,$token,($_POST['confirm_import']??'')==='yes',($_POST['accept_warnings']??'')==='yes');if(is_wp_error($result))self::fail($result);
+        $result=self::import($id,$hash,$token,self::posted_text('confirm_import')==='yes',self::posted_text('accept_warnings')==='yes');if(is_wp_error($result))self::fail($result);
         wp_safe_redirect(admin_url('admin.php?page=sage-import-gutenberg&imported_id='.$result),303);exit;
     }
     public static function handle_restore(): void {
-        $id=self::posted_id('imported_id');$token=is_string($_POST['request_token']??null)?$_POST['request_token']:'';check_admin_referer('sage_gb_restore_'.$id.'_'.$token);
-        $result=self::restore($id,$token,($_POST['confirm_restore']??'')==='yes');if(is_wp_error($result))self::fail($result);
+        $id=self::posted_id('imported_id');$token=self::posted_text('request_token');check_admin_referer('sage_gb_restore_'.$id.'_'.$token);
+        $result=self::restore($id,$token,self::posted_text('confirm_restore')==='yes');if(is_wp_error($result))self::fail($result);
         wp_safe_redirect(admin_url('post.php?post='.(int)$result.'&action=edit'),303);exit;
     }
     public static function page(): void {
         if(!current_user_can('edit_pages'))return;
         echo '<div class="wrap"><h1>Importar do Gutenberg</h1><p>A importação cria um novo rascunho Sage. A página original não é substituída nem publicada automaticamente. Cancelar a prévia não grava dados.</p>';
-        $imported=isset($_GET['imported_id'])&&is_scalar($_GET['imported_id'])?absint($_GET['imported_id']):0;
+        $imported=(int)filter_input(INPUT_GET,'imported_id',FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if($imported&&current_user_can('edit_post',$imported)&&get_post_meta($imported,self::SNAPSHOT,true)) {
             echo '<div class="notice notice-success inline"><p>Rascunho Sage criado. Revise antes de publicar.</p></div><p><a class="button button-primary" href="'.esc_url(admin_url('admin.php?page=sage-page-builder&edit='.$imported)).'">Editar rascunho no Sage</a></p>';
             $token=bin2hex(random_bytes(32));echo '<h2>Recuperação do snapshot</h2><p>Restaurar cria outro rascunho Gutenberg com o conteúdo original. O rascunho Sage e seu histórico permanecem intactos.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
             wp_nonce_field('sage_gb_restore_'.$imported.'_'.$token);echo '<input type="hidden" name="action" value="sage_gutenberg_restore"><input type="hidden" name="imported_id" value="'.esc_attr((string)$imported).'"><input type="hidden" name="request_token" value="'.esc_attr($token).'"><p><label><input type="checkbox" name="confirm_restore" value="yes" required>Confirmo criar a cópia Gutenberg recuperada.</label></p><button class="button">Restaurar cópia do snapshot</button></form>';
         }
-        $id=isset($_GET['source_id'])&&is_scalar($_GET['source_id'])?absint($_GET['source_id']):0;
+        $id=(int)filter_input(INPUT_GET,'source_id',FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         echo '<h2>Selecionar página de origem</h2><form method="get"><input type="hidden" name="page" value="sage-import-gutenberg"><label>ID da página Gutenberg <input name="source_id" type="number" min="1" value="'.esc_attr((string)($id?:'')).'" required></label> <button class="button">Ver prévia</button></form>';
         if($id) {
             $preview=self::preview($id);
@@ -150,6 +156,8 @@ final class Sage_Gutenberg_Import {
             else {
                 echo '<h2>Prévia da conversão</h2><p>Confira a ordem, os links, a acessibilidade e os estilos. Recursos de tema e blocos dinâmicos podem não ser portáveis.</p>';
                 foreach($preview['warnings'] as $warning)echo '<p role="alert">Aviso: '.esc_html($warning).'</p>';
+                // The Free renderer validates each converted item and escapes its HTML output.
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Intentionally rendered, validated widget HTML.
                 $builder=self::builder();echo '<div class="sage-import-preview" style="border:1px solid #ccd0d4;padding:20px;max-width:1000px">'.$builder->preview_gutenberg_layout($preview['items']).'</div>';
                 if($preview['items']) {
                     $token=bin2hex(random_bytes(32));echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';wp_nonce_field('sage_gb_import_'.$id.'_'.$preview['hash'].'_'.$token);

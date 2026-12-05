@@ -19,6 +19,7 @@ class Sage_Experimental_Transaction_DB extends wpdb {
     }
     /** Observers run normally; a changed statement never reaches this transaction. */
     public function guard_transaction_query($query) {
+        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Bounded 16-frame connection-isolation guard; arguments are excluded and no stack is logged.
         foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS, 16) as $frame) {
             if (($frame['function'] ?? '') === 'query' && ($frame['object'] ?? null) instanceof wpdb) {
                 if ($frame['object'] !== $this) return $query;

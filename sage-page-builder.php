@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sage Page Builder
  * Description: Visual page builder with responsive editing and 37 Free widgets, including Sidebar Drawer.
- * Version: 0.5.0.108
+ * Version: 0.5.0.110
  * Author: sageenglish
  * Requires at least: 7.1.4
  * Requires PHP: 8.2
@@ -70,7 +70,7 @@ register_activation_hook(__FILE__, function () {
 if (!class_exists('Sage_Page_Builder_Free_Alpha', false)) {
 class Sage_Page_Builder_Free_Alpha {
     // Versão única para cabeçalho do plugin e interface do editor.
-    const VERSION = '0.5.0.108';
+    const VERSION = '0.5.0.110';
     private $rendering_pages = [];
     private $last_save_error = null;
     private $last_saved_raw = null;
@@ -117,7 +117,9 @@ class Sage_Page_Builder_Free_Alpha {
         if (!check_ajax_referer('sage_responsive_preview', 'nonce', false)) wp_send_json_error(['message'=>'Sessão expirada.'],403);
         $id=$this->posted_page_id('post_id');
         if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id)) wp_send_json_error(['message'=>'Página não autorizada.'],403);
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON is validated by valid_layout and projected against the saved schema below.
         $raw=isset($_POST['layout'])&&is_string($_POST['layout'])?wp_unslash($_POST['layout']):null;
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The mixed-layout projector validates this JSON wire; text sanitization would corrupt it.
         $wire=isset($_POST['wire'])&&is_string($_POST['wire'])?wp_unslash($_POST['wire']):null;
         $existing=get_post_meta($id,self::META,true);
         if (!is_string($raw)||!is_string($wire)||!is_string($existing)||!$this->valid_layout($raw,true)) wp_send_json_error(['message'=>'Layout inválido.'],400);
@@ -137,6 +139,7 @@ class Sage_Page_Builder_Free_Alpha {
         $level=ob_get_level();$document=null;
         try {
             $wp_query=new WP_Query(['page_id'=>$id,'post_status'=>'any']);$post=get_post($id);
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress asset pipeline, not a custom hook.
             do_action('wp_enqueue_scripts');self::enqueue_front_assets();
             $html=$this->render_layout($id);
             ob_start();wp_print_styles();wp_print_head_scripts();$head=ob_get_clean();
@@ -153,6 +156,7 @@ class Sage_Page_Builder_Free_Alpha {
         if (!check_ajax_referer('sage_free_code_preview', 'nonce', false)) wp_send_json_error(['message'=>'Sessão expirada.'],403);
         $id=$this->posted_page_id('post_id');
         if (!$id || get_post_type($id)!=='page' || !current_user_can('edit_post',$id)) wp_send_json_error(['message'=>'Página não autorizada.'],403);
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Shortcode preview uses the authorized native renderer; preserve the original shortcode text.
         $raw=isset($_POST['value']) && is_string($_POST['value']) ? wp_unslash($_POST['value']) : null;
         if (!is_string($raw) || strlen($raw)>100000) wp_send_json_error(['message'=>'Código inválido ou muito grande.'],400);
         $previous=$GLOBALS['post'] ?? null;
@@ -555,7 +559,7 @@ class Sage_Page_Builder_Free_Alpha {
             if(current_user_can('manage_options') && is_array($error_data) && is_array($error_data['sql_diagnostic']??null)) {
                 $message.='<details><summary>Diagnóstico SQL sanitizado (administrador)</summary><pre>'.esc_html(wp_json_encode($error_data['sql_diagnostic'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre></details>';
             }
-            wp_die($message, 'Sage Builder', ['response'=>(int)$status]);
+            wp_die(wp_kses($message,['details'=>[],'summary'=>[],'pre'=>[]]), 'Sage Builder', ['response'=>(int)$status]);
         }
         $stored = get_post_meta($id, self::META, true);
         $layout_verified = is_string($stored) && $stored === $this->last_saved_raw && $this->valid_layout($stored, true);
@@ -654,7 +658,9 @@ class Sage_Page_Builder_Free_Alpha {
             $layout = $current_stored_layout ?? '';
             echo '<input type="hidden" name="sage_layout_base" value="'.esc_attr(hash('sha256', $layout)).'">';
             echo '<input type="hidden" name="sage_layout_revision" value="'.esc_attr($current_revision).'">';
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- layout_attribute escapes quotes and double-encodes entities to preserve exact JSON.
             echo '<div id="sage-builder-root" data-layout="'.self::layout_attribute(is_string($layout) ? $layout : '[]').'"></div>';
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- layout_attribute escapes quotes and double-encodes entities to preserve exact JSON.
             echo '<input type="hidden" id="sage_builder_layout" name="sage_builder_layout" value="'.self::layout_attribute($layout).'">';
             // 1.7.169: read-only page identification near the save controls.
             // This prevents mistaking one test page for another without writing to the database.
@@ -817,7 +823,9 @@ class Sage_Page_Builder_Free_Alpha {
         wp_nonce_field('sage_builder_save', 'sage_builder_nonce');
         $layout = get_post_meta($post->ID, self::META, true);
         echo '<p>Adicione componentes, arraste para reordenar e edite o conteúdo. Salve ou atualize a página para publicar.</p>';
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- layout_attribute escapes quotes and double-encodes entities to preserve exact JSON.
         echo '<div id="sage-builder-root" data-layout="'.self::layout_attribute(is_string($layout) ? $layout : '').'"></div>';
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- layout_attribute escapes quotes and double-encodes entities to preserve exact JSON.
         echo '<input type="hidden" id="sage_builder_layout" name="sage_builder_layout" value="'.self::layout_attribute(is_string($layout) ? $layout : '').'">';
     }
     public function enqueue($hook) {
